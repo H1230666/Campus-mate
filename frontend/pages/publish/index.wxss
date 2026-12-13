@@ -162,3 +162,31 @@
   background-color: #b9cdf7;
   color: #fff;
 }
+
+.has-error .control,
+.has-error .textarea {
+  background-color: #fff5f5;
+  border: 1rpx solid #f2b8b5;
+}
+
+.quick-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 14rpx;
+}
+
+.quick-time {
+  padding: 8rpx 22rpx;
+  border-radius: 999rpx;
+  background-color: #eef4ff;
+  color: #2b6de8;
+  font-size: 24rpx;
+}
+
+.draft-entry {
+  text-align: right;
+  color: #2b6de8;
+  font-size: 24rpx;
+  margin-bottom: 10rpx;
+}
