@@ -652,7 +652,7 @@ backend/
 
 - 内存 SQLite + 每用例 `reset_store()`，CI 不依赖 MySQL。
 - 新增用例覆盖：重启后数据可查、幂等键、XSS 转义、控制字符、人数严格类型、草稿列表/删除/越权/过期清理、从草稿发布、用户模块 token 与资料编辑回归。
-- 当前测试规模：`backend/tests` 92 条，`ruff` 全过，CI 两个 job 全绿。
+- 当前测试规模：`backend/tests` 93 条，`ruff` 全过，CI 两个 job 全绿。
 
 ---
 
