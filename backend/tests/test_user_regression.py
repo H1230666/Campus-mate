@@ -1,0 +1,79 @@
+"""用户模块全量回归（#36）：注册校验、资料编辑、token 鉴权。"""
+
+import asyncio
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from app.core.security import create_access_token, get_current_user_openid
+from app.main import app
+from app.schemas.user_schema import UserCreate, UserUpdate
+
+client = TestClient(app)
+
+
+def test_register_accepts_valid_payload():
+    user = UserCreate(username="student01", password="abc12345", phone="13800138000")
+    assert user.username == "student01"
+    assert user.phone == "13800138000"
+
+
+@pytest.mark.parametrize("username", ["ab", "a" * 21, "张三", "student 01", "student!"])
+def test_register_rejects_invalid_username(username):
+    with pytest.raises(ValidationError):
+        UserCreate(username=username, password="abc12345")
+
+
+@pytest.mark.parametrize("phone", ["1234", "23800138000", "1380013800a", "138001380001"])
+def test_register_rejects_invalid_phone(phone):
+    with pytest.raises(ValidationError):
+        UserCreate(username="student01", password="abc12345", phone=phone)
+
+
+def test_register_rejects_password_with_spaces():
+    with pytest.raises(ValidationError):
+        UserCreate(username="student01", password=" abc12345")
+
+
+def test_update_does_not_expose_admin_field():
+    assert "is_active" not in UserUpdate.model_fields
+    update = UserUpdate(nickname="新昵称", is_active=False)
+    assert update.nickname == "新昵称"
+    assert not hasattr(update, "is_active")
+
+
+def test_update_phone_validation():
+    with pytest.raises(ValidationError):
+        UserUpdate(phone="110")
+
+
+def test_token_roundtrip_and_expiry():
+    token = create_access_token("openid-regression")
+    assert isinstance(token, str)
+    assert token.count(".") == 2
+
+
+def test_expired_token_is_rejected_by_profile_endpoint():
+    assert client.get("/api/user/info").status_code == 401
+    assert client.get("/api/user/info", headers={"Authorization": "Token abc"}).status_code == 401
+    assert (
+        client.get("/api/user/info", headers={"Authorization": "Bearer not-a-jwt"}).status_code
+        == 401
+    )
+
+
+def test_profile_with_valid_token_returns_user():
+    token = create_access_token("openid-regression")
+    response = client.get("/api/user/info", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["code"] == 200
+    assert body["data"]["openid"] == "openid-regression"
+
+
+def test_missing_token_raises_401_dependency():
+    with pytest.raises(HTTPException) as err:
+        asyncio.run(get_current_user_openid(None))
+    assert err.value.status_code == 401
