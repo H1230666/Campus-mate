@@ -13,9 +13,9 @@ USE campus_mate;
 -- 邀约主表
 CREATE TABLE IF NOT EXISTS invitation (
   id                INT           NOT NULL AUTO_INCREMENT COMMENT '主键 id',
-  title             VARCHAR(160)  NOT NULL COMMENT '标题（HTML 转义后存储，原始 4-30 字）',
+  title             VARCHAR(200)  NOT NULL COMMENT '标题（HTML 转义后存储，原始 4-30 字）',
   type              VARCHAR(16)   NOT NULL COMMENT '搭子类型：study/sport/food/travel/other',
-  location          VARCHAR(255)  NOT NULL COMMENT '集合地点（HTML 转义后存储，原始 2-50 字）',
+  location          VARCHAR(320)  NOT NULL COMMENT '集合地点（HTML 转义后存储，原始 2-50 字）',
   start_time        DATETIME      NOT NULL COMMENT '开始时间（UTC）',
   current_count     INT           NOT NULL DEFAULT 1 COMMENT '当前人数',
   max_count         INT           NOT NULL COMMENT '人数上限',
@@ -38,9 +38,9 @@ CREATE TABLE IF NOT EXISTS invitation (
 CREATE TABLE IF NOT EXISTS invitation_draft (
   id           INT         NOT NULL AUTO_INCREMENT COMMENT '主键 id',
   publisher_id INT         NOT NULL COMMENT '草稿归属人',
-  title        VARCHAR(160) NULL COMMENT '标题（HTML 转义后存储）',
+  title        VARCHAR(200) NULL COMMENT '标题（HTML 转义后存储）',
   type         VARCHAR(16) NULL COMMENT '搭子类型',
-  location     VARCHAR(255) NULL COMMENT '集合地点（HTML 转义后存储）',
+  location     VARCHAR(320) NULL COMMENT '集合地点（HTML 转义后存储）',
   start_time   DATETIME    NULL COMMENT '开始时间（UTC）',
   max_count    INT         NULL COMMENT '人数上限',
   description  TEXT        NULL COMMENT '补充说明',

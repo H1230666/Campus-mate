@@ -30,7 +30,7 @@
 | 前端 | 微信小程序原生（WXML / WXSS / JS），目录 `frontend/` |
 | 后端 | Python 3.12 + FastAPI + Pydantic v2，目录 `backend/` |
 | 认证 | JWT（python-jose，HS256） |
-| 数据 | SQLAlchemy 2.0 ORM：MySQL 8（默认）/ SQLite（本地、CI） |
+| 数据 | SQLAlchemy 2.0 ORM：MySQL 8（生产/答辩）/ SQLite（本地、CI） |
 | 质量 | pytest + ruff + GitHub Actions |
 
 ## 📂 目录结构

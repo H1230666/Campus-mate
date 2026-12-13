@@ -257,17 +257,21 @@ erDiagram
         int max_count "人数上限"
         string status "招募中/已满"
         string description "补充说明"
+        string client_request_id UK "客户端幂等键"
         datetime created_at "创建时间"
+        datetime updated_at "更新时间"
     }
 
     DRAFT {
-        int publisher_id PK "草稿归属人"
+        int id PK "草稿ID"
+        int publisher_id FK "草稿归属人"
         string title "标题"
         string type "类型"
         string location "地点"
         datetime start_time "时间"
         int max_count "人数上限"
         string description "备注"
+        datetime created_at "创建时间"
         datetime updated_at "最近保存时间"
     }
 ```

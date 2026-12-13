@@ -89,9 +89,10 @@ Page({
       maxDate: formatDate(addDays(now, 30))
     })
 
-    if (query.draftId) {
-      this.setData({ draftId: Number(query.draftId) })
-      this.loadDraftById(Number(query.draftId))
+    const draftId = Number(query.draftId)
+    if (Number.isInteger(draftId) && draftId > 0) {
+      this.setData({ draftId })
+      this.loadDraftById(draftId)
       return
     }
     this.restoreDraft()
@@ -168,6 +169,8 @@ Page({
     const patch = {}
     patch[`form.${field}`] = value
     patch[`errors.${field}`] = ''
+    patch.focusField = ''
+    this.pendingRequestId = null
     this.setData(patch, () => {
       this.refreshCanSubmit()
       this.scheduleLocalSave()
@@ -184,10 +187,12 @@ Page({
 
   onDescriptionInput(event) {
     const value = event.detail.value
+    this.pendingRequestId = null
     this.setData(
       {
         'form.description': value,
         'errors.description': '',
+        focusField: '',
         descriptionLength: value.length
       },
       () => {
@@ -201,12 +206,14 @@ Page({
     const index = Number(event.detail.value)
     const type = TYPES[index]
     if (!type) return
+    this.pendingRequestId = null
     this.setData(
       {
         typeIndex: index,
         typeLabel: type.label,
         'form.type': type.key,
-        'errors.type': ''
+        'errors.type': '',
+        focusField: ''
       },
       () => {
         this.refreshCanSubmit()
@@ -226,12 +233,14 @@ Page({
   onQuickTime(event) {
     const { day, time } = event.currentTarget.dataset
     const date = formatDate(addDays(new Date(), Number(day)))
+    this.pendingRequestId = null
     this.setData(
       {
         'form.date': date,
         'form.time': time,
         'errors.date': '',
-        'errors.time': ''
+        'errors.time': '',
+        focusField: ''
       },
       () => {
         this.refreshCanSubmit()
@@ -336,6 +345,9 @@ Page({
       wx.showToast({ title: '请选择有效的开始时间', icon: 'none' })
       return
     }
+    // 同一次填写复用同一个幂等键：网络重试不会重复创建；改字段后会重新生成
+    const requestId = this.pendingRequestId || generateRequestId()
+    this.pendingRequestId = requestId
     this.setData({ submitting: true, draftTip: '' }, () => this.refreshCanSubmit())
 
     api
@@ -349,13 +361,13 @@ Page({
           max_count: form.maxCount,
           description: form.description.trim() || null,
           draft_id: this.data.draftId || null,
-          // 幂等键：网络重试 / 快速重复点击只会创建一条邀约
-          client_request_id: generateRequestId()
+          client_request_id: requestId
         },
         { method: 'POST' }
       )
       .then(() => {
         this.published = true
+        this.pendingRequestId = null
         wx.removeStorageSync(this.draftKey)
         wx.showToast({ title: '发布成功', icon: 'success' })
         setTimeout(() => {
@@ -372,6 +384,7 @@ Page({
 
   handleSubmitError(res) {
     if (res && res.statusCode === 401) {
+      this.pendingRequestId = null
       wx.showToast({ title: '请先登录后再发布', icon: 'none' })
       return
     }

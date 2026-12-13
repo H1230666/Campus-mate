@@ -78,7 +78,7 @@ RequestId = Annotated[
     StringConstraints(strip_whitespace=True, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$"),
 ]
 
-_CONTROL_CHARS = {chr(code) for code in range(32)} - {"\n", "\t"}
+_CONTROL_CHARS = {chr(code) for code in range(32)} - {"\n", "\t", "\r"}
 
 
 def _reject_control_chars(value: str) -> str:

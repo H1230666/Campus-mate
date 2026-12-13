@@ -26,10 +26,10 @@ class Invitation(Base):
     __tablename__ = "invitation"
 
     id = Column(Integer, primary_key=True, autoincrement=True, comment="主键 id")
-    # 存储的是 HTML 转义后的文本（最长可膨胀到原长度 5 倍），校验仍按原始 4-30/2-50 字
-    title = Column(String(160), nullable=False, comment="标题（转义后存储）")
+    # 存储的是 HTML 转义后的文本（最长可膨胀到原长度 6 倍），校验仍按原始 4-30/2-50 字
+    title = Column(String(200), nullable=False, comment="标题（转义后存储）")
     type = Column(String(16), nullable=False, index=True, comment="搭子类型")
-    location = Column(String(255), nullable=False, comment="集合地点（转义后存储）")
+    location = Column(String(320), nullable=False, comment="集合地点（转义后存储）")
     start_time = Column(DateTime, nullable=False, index=True, comment="开始时间（UTC）")
     current_count = Column(Integer, nullable=False, default=1, comment="当前人数")
     max_count = Column(Integer, nullable=False, comment="人数上限")
@@ -55,9 +55,9 @@ class Draft(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True, comment="主键 id")
     publisher_id = Column(Integer, nullable=False, index=True, comment="草稿归属人")
-    title = Column(String(160), nullable=True, comment="标题（转义后存储）")
+    title = Column(String(200), nullable=True, comment="标题（转义后存储）")
     type = Column(String(16), nullable=True, comment="搭子类型")
-    location = Column(String(255), nullable=True, comment="集合地点（转义后存储）")
+    location = Column(String(320), nullable=True, comment="集合地点（转义后存储）")
     start_time = Column(DateTime, nullable=True, comment="开始时间（UTC）")
     max_count = Column(Integer, nullable=True, comment="人数上限")
     description = Column(Text, nullable=True, comment="补充说明")

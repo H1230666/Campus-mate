@@ -21,7 +21,7 @@ DATABASE_URL=mysql+pymysql://campus:campus@127.0.0.1:3306/campus_mate?charset=ut
 
 1. `Base.metadata.create_all()` 建表；
 2. 空库时写入 8 条演示邀约；
-3. 清理超过 14 天未更新的草稿。
+3. 清理超过 14 天未更新的草稿（应用启动时 + 每次草稿列表/读取时触发）。
 
 也可以手动执行 `backend/sql/schema.sql` 建库建表。
 
