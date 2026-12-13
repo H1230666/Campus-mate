@@ -73,6 +73,18 @@ DescriptionText = Annotated[str, StringConstraints(strip_whitespace=True, max_le
 #: 草稿允许字段为空，只限制长度，不做必填校验
 DraftTitleText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=30)]
 DraftLocationText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=50)]
+RequestId = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$"),
+]
+
+_CONTROL_CHARS = {chr(code) for code in range(32)} - {"\n", "\t"}
+
+
+def _reject_control_chars(value: str) -> str:
+    if any(char in _CONTROL_CHARS for char in value):
+        raise ValueError("内容不能包含控制字符")
+    return value
 
 
 class InvitationCreate(BaseModel):
@@ -80,14 +92,27 @@ class InvitationCreate(BaseModel):
 
     只接收用户可填字段；status / current_count / publisher_id 由服务端决定，
     避免客户端伪造“已满”状态或冒充他人发布。
+    ``client_request_id`` 用于幂等：同一用户重复提交同一个 id 只落一条记录。
     """
 
     title: TitleText
     type: InvitationType
     location: LocationText
     start_time: datetime
-    max_count: int = Field(ge=2, le=20, description="招募人数上限，2-20 人")
+    max_count: int = Field(ge=2, le=20, strict=True, description="招募人数上限，2-20 人")
     description: DescriptionText | None = Field(default=None, description="补充说明，最多 500 字")
+    client_request_id: RequestId | None = Field(default=None, description="客户端幂等键")
+    draft_id: int | None = Field(default=None, ge=1, description="从哪份草稿发布，发布后删除")
+
+    @field_validator("title", "location")
+    @classmethod
+    def check_text(cls, value: str) -> str:
+        return _reject_control_chars(value)
+
+    @field_validator("description")
+    @classmethod
+    def check_description(cls, value: str | None) -> str | None:
+        return _reject_control_chars(value) if value else value
 
     @field_validator("start_time")
     @classmethod
@@ -111,8 +136,18 @@ class InvitationDraftIn(BaseModel):
     type: InvitationType | None = None
     location: DraftLocationText | None = None
     start_time: datetime | None = None
-    max_count: int | None = Field(default=None, ge=2, le=20)
+    max_count: int | None = Field(default=None, ge=2, le=20, strict=True)
     description: DescriptionText | None = None
+
+    @field_validator("title", "location")
+    @classmethod
+    def check_text(cls, value: str | None) -> str | None:
+        return _reject_control_chars(value) if value else value
+
+    @field_validator("description")
+    @classmethod
+    def check_description(cls, value: str | None) -> str | None:
+        return _reject_control_chars(value) if value else value
 
     @field_validator("start_time")
     @classmethod
@@ -124,6 +159,9 @@ class InvitationDraftIn(BaseModel):
 
 
 class InvitationDraftOut(InvitationDraftIn):
-    """草稿返回结构，额外带上服务端保存时间。"""
+    """草稿返回结构，额外带上 id、创建/更新时间。"""
 
+    id: int
+    created_at: datetime
     updated_at: datetime
+
