@@ -10,7 +10,7 @@
   <view class="form-box">
     <view class="input-item">
       <view class="icon">👤</view>
-      <input class="input" placeholder="请输入学号/手机号" bindinput="onAccountInput" value="{{account}}"/>
+      <input class="input" placeholder="请输入用户名" bindinput="onAccountInput" value="{{account}}"/>
     </view>
     <view class="input-item">
       <view class="icon">🔒</view>

@@ -1,8 +1,5 @@
 const app = getApp()
 
-// 账号密码登录的后端接口将在 v0.2.0 提供（#2 当前只有 /api/user/wx-login），先隐藏入口
-const ACCOUNT_LOGIN_ENABLED = false
-
 // 个人主页（v0.2.0 上线，未创建时跳转失败有兜底提示）
 const PROFILE_PAGE = "/pages/profile/index"
 
@@ -34,11 +31,6 @@ Page({
   accountLogin() {
     if (this.data.loading) return
 
-    if (!ACCOUNT_LOGIN_ENABLED) {
-      toast("账号密码登录将在 v0.2.0 开放，请先用微信登录")
-      return
-    }
-
     if (!this.data.isAgree) {
       toast("请先勾选用户协议")
       return
@@ -49,8 +41,8 @@ Page({
       return
     }
 
-    this.post("/account-login", {
-      account: this.data.account,
+    this.post("/api/user/login", {
+      username: this.data.account.trim(),
       password: this.data.pwd
     })
   },
