@@ -3,55 +3,136 @@
 import os
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
 
-from app.core.security import create_access_token, get_current_user_openid
-from app.schemas.user_auth_schema import UserInfoUpdateRequest, WxLoginRequest
+from app.core.security import get_current_user_id
+from app.db.session import get_db
+from app.schemas.user_auth_schema import LoginRequest, WxLoginRequest
+from app.schemas.user_schema import UserCreate, UserResponse, UserUpdate
+from app.services import user_service
 
 router = APIRouter(prefix="/api/user", tags=["用户认证模块"])
 
-# 微信登录目前把前端 code 直接当 openid（mock），仅 dev 环境开放，
-# 避免任意字符串都能换到合法登录态。
+# 微信 Mock 登录仅在开发环境开放
 MOCK_WX_LOGIN = os.getenv("APP_ENV", "dev").strip().lower() == "dev"
 
 
+@router.post("/register", summary="账号注册")
+def register(
+    payload: UserCreate,
+    db: Session = Depends(get_db),
+) -> dict:
+    """注册新用户。"""
+
+    user = user_service.register_user(db, payload)
+
+    return {
+        "code": 200,
+        "msg": "注册成功",
+        "data": UserResponse.model_validate(user).model_dump(),
+    }
+
+
+@router.post("/login", summary="账号密码登录")
+def login(
+    payload: LoginRequest,
+    db: Session = Depends(get_db),
+) -> dict:
+    """账号密码登录。"""
+
+    result = user_service.login_user(
+        db,
+        payload.username,
+        payload.password,
+    )
+
+    return {
+        "code": 200,
+        "msg": "登录成功",
+        "data": {
+            "access_token": result["access_token"],
+            "token_type": result["token_type"],
+            "user": UserResponse.model_validate(
+                result["user"]
+            ).model_dump(),
+        },
+    }
+
+
 @router.post("/wx-login", summary="微信小程序授权登录")
-async def wx_login(req: WxLoginRequest) -> dict:
+async def wx_login(
+    req: WxLoginRequest,
+    db: Session = Depends(get_db),
+) -> dict:
+    """开发环境 Mock 微信登录。"""
+
     if not MOCK_WX_LOGIN:
         raise HTTPException(
             status_code=status.HTTP_501_NOT_IMPLEMENTED,
             detail="微信登录尚未接入 jscode2session，暂不可用",
         )
-    # TODO(#2): 用 code 调微信 jscode2session 换取真实 openid 后再签发 token。
+
+    # TODO(#2): 后续接入微信 jscode2session 获取真实 openid
     openid = req.code
+
+    # 查询或创建微信用户，统一使用数据库用户 ID 登录
+    result = user_service.login_or_register_wx_user(db, openid)
+
     return {
         "code": 200,
         "msg": "登录成功",
-        "data": {"token": create_access_token(subject=openid), "openid": openid},
-    }
-
-
-@router.get("/info", summary="获取个人信息（需登录）")
-async def get_user_info(openid: str = Depends(get_current_user_openid)) -> dict:
-    return {
-        "code": 200,
-        "msg": "查询成功",
         "data": {
-            "openid": openid,
-            "nickname": "校园搭子用户",
-            "avatar": "",
-            "interest_tags": [],
-            "create_time": "2026-11-05",
+            "access_token": result["access_token"],
+            "token_type": result["token_type"],
+            "user": result["user"].model_dump(),
         },
     }
 
 
-@router.put("/info", summary="修改个人信息（需登录）")
-async def update_user_info(
-    update_data: UserInfoUpdateRequest,
-    openid: str = Depends(get_current_user_openid),
+@router.get("/info", summary="获取个人信息（需登录）")
+def get_user_info(
+    user_id: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
 ) -> dict:
+    """获取当前登录用户的个人资料。"""
+
+    user = user_service.get_user_profile(db, user_id)
+
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="用户不存在",
+        )
+
+    return {
+        "code": 200,
+        "msg": "查询成功",
+        "data": UserResponse.model_validate(user).model_dump(),
+    }
+
+
+@router.put("/info", summary="修改个人信息（需登录）")
+def update_user_info(
+    update_data: UserUpdate,
+    user_id: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> dict:
+    """修改当前登录用户自己的个人资料。"""
+
+    user = user_service.update_user_profile(
+        db,
+        user_id,
+        update_data,
+    )
+
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="用户不存在",
+        )
+
     return {
         "code": 200,
         "msg": "用户信息修改成功",
-        "data": {"openid": openid, "update": update_data.model_dump(exclude_unset=True)},
+        "data": UserResponse.model_validate(user).model_dump(),
     }
