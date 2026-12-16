@@ -122,15 +122,10 @@
     <view class="draft-entry" bindtap="goDrafts">草稿箱 ›</view>
     <view class="draft-tip" wx:if="{{draftTip}}">{{draftTip}}</view>
     <view class="footer-actions">
-      <button
-        class="btn btn-ghost"
-        disabled="{{submitting || savingDraft}}"
-        loading="{{savingDraft}}"
-        bindtap="onSaveDraft"
-      >存草稿</button>
+      <button class="btn btn-ghost" bindtap="onSaveDraft">存草稿</button>
       <button
         class="btn btn-primary"
-        disabled="{{!canSubmit || submitting || savingDraft}}"
+        disabled="{{!canSubmit || submitting}}"
         loading="{{submitting}}"
         bindtap="onSubmit"
       >发布搭子</button>
