@@ -244,6 +244,8 @@ def list_drafts(publisher_id: int) -> list[InvitationDraftOut]:
 
 
 def get_draft_by_id(publisher_id: int, draft_id: int) -> InvitationDraftOut | None:
+    # 详情接口也要先清过期草稿，避免绕过列表接口直接打开过期草稿
+    cleanup_expired_drafts()
     with _session() as db:
         row = db.scalar(
             select(Draft).where(Draft.id == draft_id, Draft.publisher_id == publisher_id)
@@ -286,6 +288,7 @@ def create_draft(publisher_id: int, payload: InvitationDraftIn) -> InvitationDra
 def update_draft(
     publisher_id: int, draft_id: int, payload: InvitationDraftIn
 ) -> InvitationDraftOut | None:
+    cleanup_expired_drafts()
     with _session() as db:
         row = db.scalar(
             select(Draft).where(Draft.id == draft_id, Draft.publisher_id == publisher_id)
