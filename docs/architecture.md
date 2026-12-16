@@ -438,8 +438,11 @@ sequenceDiagram
 | GET | `/api/invitations/draft` | 读取当前草稿 | B | #6 | ✅ 已实现 |
 | PUT | `/api/invitations/draft` | 保存当前草稿（增量） | B | #6 | ✅ 已实现 |
 | DELETE | `/api/invitations/draft` | 丢弃当前草稿 | B | #6 | ✅ 已实现 |
-| POST | `/api/invitations/{id}/join` | 报名（校验人数上限） | D | #11 | 规划中 |
-| PATCH | `/api/invitations/{id}/status` | 状态流转 | D | #11 | 规划中 |
+| POST | `/api/invitations/{id}/join` | 报名加入（校验状态与人数上限） | D | #11 / #29 / #30 | ✅ 已实现 |
+| DELETE | `/api/invitations/{id}/join` | 退出邀约（已满自动回到招募中） | D | #30 | ✅ 已实现 |
+| POST | `/api/invitations/{id}/leave` | 退出邀约（兼容写法） | D | #30 | ✅ 已实现 |
+| GET | `/api/invitations/{id}/participants` | 参与者列表 + 我是否已加入 | D | #30 | ✅ 已实现 |
+| PATCH | `/api/invitations/{id}/status` | 状态流转（仅发布者，非法流转拒绝） | D | #11 / #47 | ✅ 已实现 |
 | GET | `/health` | 健康检查 | C | #20 | ✅ 已实现 |
 
 ### 7.3 发布邀约（B · #5）

@@ -12,9 +12,21 @@
       <view class="row"><text class="label">时间</text><text>{{detail.startTimeText}}</text></view>
       <view class="row"><text class="label">地点</text><text>{{detail.location}}</text></view>
       <view class="row"><text class="label">人数</text><text>{{detail.current_count}}/{{detail.max_count}}</text></view>
-      <view class="row"><text class="label">状态</text><text>{{detail.statusLabel}}</text></view>
+      <view class="row"><text class="label">状态</text><text class="status-{{detail.status}}">{{detail.statusLabel}}</text></view>
       <view class="row"><text class="label">发布者</text><text>#{{detail.publisher_id}}</text></view>
       <view class="desc">{{detail.description}}</view>
+    </view>
+
+    <view class="actions">
+      <button
+        class="action-btn {{actionType === 'leave' ? 'ghost' : 'primary'}}"
+        disabled="{{actionDisabled || submitting}}"
+        loading="{{submitting}}"
+        bindtap="onAction"
+      >{{actionLabel}}</button>
+      <view wx:if="{{joined}}" class="tip">你已加入该邀约，活动开始前可以随时退出</view>
+      <view wx:elif="{{detail.status === 'full'}}" class="tip">人数已满，等有人退出后会重新开放名额</view>
+      <view wx:elif="{{detail.status === 'finished'}}" class="tip">活动时间已到，邀约自动结束</view>
     </view>
   </block>
 </view>

@@ -56,9 +56,10 @@ def test_join_auto_full_and_reject_extra():
     assert data2["current_count"] == 3
     assert data2["status"] == "full"
 
-    # 第 4 人再加入：拒绝并提示名额已满
+    # 第 4 人再加入：拒绝（409 冲突）并提示名额已满
     resp3 = client.post(
         f"/api/invitations/{invitation_id}/join", headers={"X-User-Id": "9004"}
     )
-    assert resp3.status_code == 400
+    assert resp3.status_code == 409
+    assert resp3.json()["code"] == 42002
     assert "名额已满" in resp3.json()["msg"]

@@ -1,4 +1,6 @@
 const api = require('../../utils/api')
+const toast = require('../../utils/toast')
+const errors = require('../../utils/error')
 
 const DRAFT_KEY = 'publish_draft'
 const MAX_DESCRIPTION = 500
@@ -252,14 +254,14 @@ Page({
     if (this.data.submitting) return
     if (!this.validate()) {
       const firstError = Object.values(this.data.errors)[0]
-      wx.showToast({ title: firstError || '请检查表单填写', icon: 'none' })
+      toast.show(firstError || '请检查表单填写')
       return
     }
 
     const form = this.data.form
     const start = this.composeStartTime()
     if (!start) {
-      wx.showToast({ title: '请选择有效的开始时间', icon: 'none' })
+      toast.show('请选择有效的开始时间')
       return
     }
     this.setData({ submitting: true, draftTip: '' }, () => this.refreshCanSubmit())
@@ -275,11 +277,12 @@ Page({
           max_count: form.maxCount,
           description: form.description.trim() || null
         },
-        { method: 'POST' }
+        // silent：错误提示由 handleSubmitError 统一给出，避免请求层与页面各弹一次
+        { method: 'POST', silent: true }
       )
       .then(() => {
         wx.removeStorageSync(DRAFT_KEY)
-        wx.showToast({ title: '发布成功', icon: 'success' })
+        toast.show('发布成功', { icon: 'success' })
         setTimeout(() => {
           wx.navigateBack({
             fail: () => wx.redirectTo({ url: '/pages/square/index' })
@@ -293,24 +296,25 @@ Page({
   },
 
   handleSubmitError(res) {
-    if (res && res.statusCode === 401) {
-      wx.showToast({ title: '请先登录后再发布', icon: 'none' })
+    const code = res && res.data && res.data.code
+    if (code === 40101 || (res && res.statusCode === 401)) {
+      toast.show('请先登录后再发布')
       return
     }
     if (res && res.statusCode === 422 && res.data && Array.isArray(res.data.data)) {
-      const errors = {}
+      const fieldErrors = {}
       res.data.data.forEach((item) => {
         const last = item.loc && item.loc[item.loc.length - 1]
         const field = last === 'start_time' ? 'time' : last
         if (field) {
-          errors[field] = String(item.msg).replace('Value error, ', '')
+          fieldErrors[field] = String(item.msg).replace('Value error, ', '')
         }
       })
-      this.setData({ errors })
-      wx.showToast({ title: '请检查表单填写', icon: 'none' })
+      this.setData({ errors: fieldErrors })
+      toast.show(Object.values(fieldErrors)[0] || '请检查表单填写')
       return
     }
-    wx.showToast({ title: '发布失败，请稍后重试', icon: 'none' })
+    toast.show(errors.messageOf(res, '发布失败，请稍后重试'))
   },
 
   onSaveDraft() {

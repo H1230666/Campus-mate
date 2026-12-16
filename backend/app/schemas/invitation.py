@@ -21,10 +21,18 @@ class InvitationType(str, Enum):
 
 
 class InvitationStatus(str, Enum):
-    """邀约状态：招募中 / 已满。"""
+    """邀约状态：招募中 / 已满 / 已结束。
+
+    合法流转（issue #47）：
+        recruiting -> full -> finished
+        recruiting -> finished（到期或发布者手动结束）
+        full -> recruiting（有人退出、重新空出名额）
+    其余流转一律拒绝，见 ``app.services.invitation_state``。
+    """
 
     RECRUITING = "recruiting"
     FULL = "full"
+    FINISHED = "finished"
 
 
 class InvitationOut(BaseModel):
@@ -58,6 +66,23 @@ class InvitationListResponse(BaseModel):
     page: int
     page_size: int
     list: list[InvitationOut]
+
+
+class InvitationStatusUpdate(BaseModel):
+    """状态流转请求体（issue #47）：只接受目标状态，合法性由状态机判断。"""
+
+    status: InvitationStatus
+
+
+class InvitationParticipantsOut(BaseModel):
+    """邀约参与者概览：人数 + 当前登录用户是否已加入。"""
+
+    invitation_id: int
+    count: int
+    user_ids: list[int]
+    joined: bool | None = Field(
+        default=None, description="当前请求身份是否已加入；未登录时为 null"
+    )
 
 
 # ---------- 发布与草稿（issue #5 / #6） ----------

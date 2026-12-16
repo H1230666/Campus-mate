@@ -158,6 +158,12 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 
+# 本地数据库（SQLite）
+backend/var/
+*.db
+*.db-shm
+*.db-wal
+
 # IDE
 .idea/
 *.iml
