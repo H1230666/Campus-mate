@@ -5,10 +5,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.security import (
-    create_access_token,
-    get_current_user_id,
-)
+from app.core.security import get_current_user_id
 from app.db.session import get_db
 from app.schemas.user_auth_schema import LoginRequest, WxLoginRequest
 from app.schemas.user_schema import UserCreate, UserResponse, UserUpdate
@@ -63,7 +60,10 @@ def login(
 
 
 @router.post("/wx-login", summary="微信小程序授权登录")
-async def wx_login(req: WxLoginRequest) -> dict:
+async def wx_login(
+    req: WxLoginRequest,
+    db: Session = Depends(get_db),
+) -> dict:
     """开发环境 Mock 微信登录。"""
 
     if not MOCK_WX_LOGIN:
@@ -72,18 +72,19 @@ async def wx_login(req: WxLoginRequest) -> dict:
             detail="微信登录尚未接入 jscode2session，暂不可用",
         )
 
-    # TODO(#2): 接入微信 jscode2session
+    # TODO(#2): 后续接入微信 jscode2session 获取真实 openid
     openid = req.code
+
+    # 查询或创建微信用户，统一使用数据库用户 ID 登录
+    result = user_service.login_or_register_wx_user(db, openid)
 
     return {
         "code": 200,
         "msg": "登录成功",
         "data": {
-            "token": create_access_token(
-                subject=openid,
-                token_type="openid",
-            ),
-            "openid": openid,
+            "access_token": result["access_token"],
+            "token_type": result["token_type"],
+            "user": result["user"].model_dump(),
         },
     }
 

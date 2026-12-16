@@ -13,6 +13,7 @@ from app.core.security import ALGORITHM, SECRET_KEY
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
+from app.routers import user as user_router
 
 # 使用独立 SQLite 内存数据库
 engine = create_engine(
@@ -72,6 +73,15 @@ def login_user(client, username="student01"):
             "username": username,
             "password": "abc123456",
         },
+    )
+
+
+def wx_login(client, code="test-openid-001"):
+    """模拟微信登录。"""
+
+    return client.post(
+        "/api/user/wx-login",
+        json={"code": code},
     )
 
 
@@ -205,3 +215,60 @@ def test_users_can_only_update_their_own_profile(client):
     assert user1.json()["data"]["nickname"] == "用户一"
     assert user2.json()["data"]["nickname"] == "用户二"
     assert user1.json()["data"]["id"] != user2.json()["data"]["id"]
+
+
+def test_wx_login_creates_user(client, monkeypatch):
+    """首次微信登录自动创建数据库用户。"""
+
+    monkeypatch.setattr(user_router, "MOCK_WX_LOGIN", True)
+
+    response = wx_login(client)
+
+    assert response.status_code == 200
+
+    data = response.json()["data"]
+
+    assert data["access_token"]
+    assert data["token_type"] == "bearer"
+    assert data["user"]["nickname"] == "微信用户"
+    assert data["user"]["username"].startswith("wx_")
+    assert "password_hash" not in data["user"]
+
+
+def test_wx_login_reuses_existing_user(client, monkeypatch):
+    """重复微信登录复用已有数据库用户。"""
+
+    monkeypatch.setattr(user_router, "MOCK_WX_LOGIN", True)
+
+    first = wx_login(client, "test-openid-002")
+    second = wx_login(client, "test-openid-002")
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+
+    first_user = first.json()["data"]["user"]
+    second_user = second.json()["data"]["user"]
+
+    assert first_user["id"] == second_user["id"]
+
+
+def test_wx_login_token_can_access_user_info(client, monkeypatch):
+    """微信登录 Token 可以访问个人信息接口。"""
+
+    monkeypatch.setattr(user_router, "MOCK_WX_LOGIN", True)
+
+    login_response = wx_login(client, "test-openid-003")
+
+    assert login_response.status_code == 200
+
+    login_user_data = login_response.json()["data"]["user"]
+    token = login_response.json()["data"]["access_token"]
+
+    response = client.get(
+        "/api/user/info",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["code"] == 200
+    assert response.json()["data"]["id"] == login_user_data["id"]

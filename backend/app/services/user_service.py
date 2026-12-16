@@ -1,5 +1,8 @@
 """用户业务逻辑层。"""
 
+import hashlib
+import secrets
+
 from pwdlib import PasswordHash
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -52,7 +55,7 @@ def register_user(db: Session, payload: UserCreate) -> User:
 
 
 def login_user(db: Session, username: str, password: str) -> dict:
-    """用户登录。"""
+    """账号密码登录。"""
 
     user = user_repo.get_user_by_username(db, username)
 
@@ -83,6 +86,63 @@ def login_user(db: Session, username: str, password: str) -> dict:
     )
 
     # 过滤密码哈希等敏感字段
+    safe_user = UserResponse.model_validate(user)
+
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": safe_user,
+    }
+
+
+def login_or_register_wx_user(db: Session, openid: str) -> dict:
+    """微信用户登录，不存在时自动注册。"""
+
+    # 根据 openid 查询已有用户
+    user = user_repo.get_user_by_openid(db, openid)
+
+    if user is None:
+        # 根据 openid 生成稳定且唯一性较高的用户名
+        openid_hash = hashlib.sha256(
+            openid.encode("utf-8")
+        ).hexdigest()[:16]
+
+        username = f"wx_{openid_hash}"
+
+        # 自动创建微信用户
+        user = User(
+            username=username,
+            password_hash=password_hash.hash(
+                secrets.token_urlsafe(32)
+            ),
+            openid=openid,
+            nickname="微信用户",
+            is_active=True,
+        )
+
+        try:
+            user = user_repo.create_user(db, user)
+
+        except IntegrityError:
+            # 并发登录时，其他请求可能已经创建了该用户
+            user = user_repo.get_user_by_openid(db, openid)
+
+            if user is None:
+                raise
+
+    # 检查账号状态
+    if not user.is_active:
+        raise BusinessException(
+            ErrorCode.UNAUTHORIZED,
+            "账号已停用",
+        )
+
+    # 微信用户同样使用数据库 ID 签发 JWT
+    token = create_access_token(
+        str(user.id),
+        token_type="user_id",
+    )
+
     safe_user = UserResponse.model_validate(user)
 
     return {
