@@ -5,11 +5,11 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
 from app.core.security import (
     create_access_token,
     get_current_user_id,
 )
+from app.db.session import get_db
 from app.schemas.user_auth_schema import LoginRequest, WxLoginRequest
 from app.schemas.user_schema import UserCreate, UserResponse, UserUpdate
 from app.services import user_service
@@ -79,7 +79,10 @@ async def wx_login(req: WxLoginRequest) -> dict:
         "code": 200,
         "msg": "登录成功",
         "data": {
-            "token": create_access_token(subject=openid),
+            "token": create_access_token(
+                subject=openid,
+                token_type="openid",
+            ),
             "openid": openid,
         },
     }

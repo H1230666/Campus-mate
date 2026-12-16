@@ -9,8 +9,9 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.core.database import Base, get_db
 from app.core.security import ALGORITHM, SECRET_KEY
+from app.db.base import Base
+from app.db.session import get_db
 from app.main import app
 
 # 使用独立 SQLite 内存数据库
