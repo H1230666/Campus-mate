@@ -84,13 +84,20 @@ def test_expired_token_is_rejected_by_profile_endpoint():
     )
 
 
-def test_profile_with_valid_token_returns_user():
-    token = create_access_token("openid-regression")
-    response = client.get("/api/user/info", headers={"Authorization": f"Bearer {token}"})
-    assert response.status_code == 200
-    body = response.json()
-    assert body["code"] == 200
-    assert body["data"]["openid"] == "openid-regression"
+def test_profile_rejects_legacy_openid_token():
+    """个人信息接口不接受旧版微信 openid Token。"""
+
+    token = create_access_token(
+        "openid-regression",
+        token_type="openid",
+    )
+
+    response = client.get(
+        "/api/user/info",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 401
 
 
 def test_missing_token_raises_401_dependency():
