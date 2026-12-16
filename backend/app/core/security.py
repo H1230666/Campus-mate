@@ -12,46 +12,79 @@ DEV_FALLBACK_SECRET = "dev-only-insecure-secret"
 
 
 def _load_secret_key() -> str:
-    """读取签名密钥：非 dev 环境缺失或过短时直接终止启动，避免 token 被伪造。"""
+    """读取 JWT 签名密钥。"""
     secret = (os.getenv("AUTH_SECRET") or "").strip()
+
     if not secret:
         if APP_ENV == "dev":
             return DEV_FALLBACK_SECRET
-        raise RuntimeError("AUTH_SECRET 未配置：非 dev 环境必须通过环境变量提供签名密钥")
+        raise RuntimeError("AUTH_SECRET 未配置")
+
     if len(secret) < MIN_SECRET_LENGTH:
-        raise RuntimeError(f"AUTH_SECRET 至少需要 {MIN_SECRET_LENGTH} 位，当前 {len(secret)} 位")
+        raise RuntimeError(
+            f"AUTH_SECRET 至少需要 {MIN_SECRET_LENGTH} 位"
+        )
+
     return secret
 
 
 SECRET_KEY = _load_secret_key()
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "120"))
+ACCESS_TOKEN_EXPIRE_MINUTES = int(
+    os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "120")
+)
 
 
-def create_access_token(subject: str) -> str:
-    """签发 JWT：sub 存放用户唯一标识（openid）。"""
-    expire = datetime.now(UTC) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    payload = {"sub": subject, "exp": expire}
-    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+def create_access_token(
+    subject: str,
+    token_type: str = "openid",
+) -> str:
+    """签发 JWT，区分数据库用户 ID 和微信 openid。"""
+    expire = datetime.now(UTC) + timedelta(
+        minutes=ACCESS_TOKEN_EXPIRE_MINUTES
+    )
+
+    payload = {
+        "sub": subject,
+        "type": token_type,
+        "exp": expire,
+    }
+
+    return jwt.encode(
+        payload,
+        SECRET_KEY,
+        algorithm=ALGORITHM,
+    )
 
 
-def verify_access_token(token: str) -> str | None:
-    """校验 JWT，成功返回 openid，失败（伪造/过期/缺 sub）返回 None。"""
+def verify_access_token(
+    token: str,
+    expected_type: str | None = None,
+) -> str | None:
+    """校验 JWT，并验证身份类型。"""
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM],
+        )
     except JWTError:
         return None
-    openid = payload.get("sub")
-    if not openid:
+
+    subject = payload.get("sub")
+
+    if not subject:
         return None
-    return str(openid)
+
+    if expected_type and payload.get("type") != expected_type:
+        return None
+
+    return str(subject)
 
 
-async def get_current_user_openid(authorization: str | None = Header(default=None)) -> str:
-    """登录态依赖：从 Authorization: Bearer <token> 取 token 并校验。
+def _extract_token(authorization: str | None) -> str:
+    """提取 Bearer Token。"""
 
-    未携带、格式不对、校验失败统一返回 401，路由侧无需重复判断。
-    """
     if not authorization or not authorization.strip():
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -60,6 +93,7 @@ async def get_current_user_openid(authorization: str | None = Header(default=Non
         )
 
     parts = authorization.split()
+
     if len(parts) != 2 or parts[0].lower() != "bearer":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -67,11 +101,56 @@ async def get_current_user_openid(authorization: str | None = Header(default=Non
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    openid = verify_access_token(parts[1])
+    return parts[1]
+
+
+async def get_current_user_id(
+    authorization: str | None = Header(default=None),
+) -> int:
+    """获取当前登录用户的数据库 ID。"""
+
+    token = _extract_token(authorization)
+    subject = verify_access_token(token, expected_type="user_id")
+
+    if subject is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="token 无效或已过期，请重新登录",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    try:
+        user_id = int(subject)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="token 用户标识无效",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if user_id <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="token 用户标识无效",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return user_id
+
+
+async def get_current_user_openid(
+    authorization: str | None = Header(default=None),
+) -> str:
+    """获取微信登录用户的 openid。"""
+
+    token = _extract_token(authorization)
+    openid = verify_access_token(token, expected_type="openid")
+
     if openid is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="token 无效或已过期，请重新登录",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
     return openid
