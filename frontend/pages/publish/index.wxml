@@ -2,19 +2,21 @@
   <view class="card">
     <view class="section-title">基本信息</view>
 
-    <view class="field">
+    <view id="field-title" class="field {{errors.title ? 'has-error' : ''}}">
       <view class="field-label"><text class="required">*</text>标题</view>
       <input
         class="control"
         value="{{form.title}}"
         maxlength="30"
+        focus="{{focusField === 'title'}}"
+        cursor-spacing="20"
         placeholder="一句话说清楚约什么，例如：周五晚图书馆刷题"
         bindinput="onTitleInput"
       />
       <view class="field-error" wx:if="{{errors.title}}">{{errors.title}}</view>
     </view>
 
-    <view class="field">
+    <view id="field-type" class="field {{errors.type ? 'has-error' : ''}}">
       <view class="field-label"><text class="required">*</text>搭子类型</view>
       <picker
         mode="selector"
@@ -30,12 +32,14 @@
       <view class="field-error" wx:if="{{errors.type}}">{{errors.type}}</view>
     </view>
 
-    <view class="field">
+    <view id="field-location" class="field {{errors.location ? 'has-error' : ''}}">
       <view class="field-label"><text class="required">*</text>集合地点</view>
       <input
         class="control"
         value="{{form.location}}"
         maxlength="50"
+        focus="{{focusField === 'location'}}"
+        cursor-spacing="20"
         placeholder="例如：东区体育馆"
         bindinput="onLocationInput"
       />
@@ -46,7 +50,7 @@
   <view class="card">
     <view class="section-title">时间与人数</view>
 
-    <view class="field">
+    <view id="field-time" class="field {{errors.date || errors.time ? 'has-error' : ''}}">
       <view class="field-label"><text class="required">*</text>开始时间</view>
       <view class="row">
         <picker
@@ -65,12 +69,22 @@
           <view class="control picker">{{form.time || '选择时间'}}</view>
         </picker>
       </view>
+      <view class="quick-times">
+        <view
+          wx:for="{{quickTimes}}"
+          wx:key="key"
+          class="quick-time"
+          data-day="{{item.day}}"
+          data-time="{{item.time}}"
+          bindtap="onQuickTime"
+        >{{item.label}}</view>
+      </view>
       <view class="field-error" wx:if="{{errors.date || errors.time}}">
         {{errors.date || errors.time}}
       </view>
     </view>
 
-    <view class="field">
+    <view id="field-maxCount" class="field {{errors.maxCount ? 'has-error' : ''}}">
       <view class="field-label">招募人数上限</view>
       <view class="stepper">
         <view
@@ -90,12 +104,13 @@
     </view>
   </view>
 
-  <view class="card">
+  <view id="field-description" class="card {{errors.description ? 'has-error' : ''}}">
     <view class="section-title">补充说明</view>
     <textarea
       class="textarea"
       value="{{form.description}}"
       maxlength="500"
+      focus="{{focusField === 'description'}}"
       placeholder="补充集合方式、水平要求等（选填）"
       bindinput="onDescriptionInput"
     />
@@ -104,6 +119,7 @@
   </view>
 
   <view class="footer">
+    <view class="draft-entry" bindtap="goDrafts">草稿箱 ›</view>
     <view class="draft-tip" wx:if="{{draftTip}}">{{draftTip}}</view>
     <view class="footer-actions">
       <button class="btn btn-ghost" bindtap="onSaveDraft">存草稿</button>
