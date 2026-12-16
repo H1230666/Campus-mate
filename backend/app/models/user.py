@@ -1,9 +1,8 @@
 """用户表 ORM 模型。"""
 
 from sqlalchemy import Boolean, Column, DateTime, Integer, String, func
-from sqlalchemy.orm import declarative_base
 
-Base = declarative_base()
+from app.db.base import Base
 
 
 class User(Base):
