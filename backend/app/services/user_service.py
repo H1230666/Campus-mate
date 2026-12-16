@@ -1,12 +1,14 @@
 """用户业务逻辑层。"""
 
+from pwdlib import PasswordHash
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import BusinessException, ErrorCode
 from app.core.security import create_access_token
 from app.models.user import User
 from app.repositories import user_repo
-from app.schemas.user_schema import UserCreate, UserUpdate
-from pwdlib import PasswordHash
+from app.schemas.user_schema import UserCreate, UserResponse, UserUpdate
 
 password_hash = PasswordHash.recommended()
 
@@ -16,13 +18,17 @@ def register_user(db: Session, payload: UserCreate) -> User:
 
     # 检查用户名是否已经存在
     existing_user = user_repo.get_user_by_username(
-        db, payload.username
+        db,
+        payload.username,
     )
 
     if existing_user:
-        raise ValueError("用户名已存在")
+        raise BusinessException(
+            ErrorCode.BAD_REQUEST,
+            "用户名已存在",
+        )
 
-    # 密码哈希
+    # 密码哈希，数据库不保存明文密码
     hashed_password = password_hash.hash(payload.password)
 
     # 创建用户
@@ -35,7 +41,14 @@ def register_user(db: Session, payload: UserCreate) -> User:
         is_active=True,
     )
 
-    return user_repo.create_user(db, user)
+    # 保存用户，处理数据库唯一约束冲突
+    try:
+        return user_repo.create_user(db, user)
+    except IntegrityError:
+        raise BusinessException(
+            ErrorCode.BAD_REQUEST,
+            "用户名或其他唯一字段已存在",
+        ) from None
 
 
 def login_user(db: Session, username: str, password: str) -> dict:
@@ -44,21 +57,38 @@ def login_user(db: Session, username: str, password: str) -> dict:
     user = user_repo.get_user_by_username(db, username)
 
     if user is None:
-        raise ValueError("用户名或密码错误")
+        raise BusinessException(
+            ErrorCode.UNAUTHORIZED,
+            "用户名或密码错误",
+        )
 
+    # 检查账号状态
     if not user.is_active:
-        raise ValueError("账号已停用")
+        raise BusinessException(
+            ErrorCode.UNAUTHORIZED,
+            "账号已停用",
+        )
 
+    # 验证密码
     if not password_hash.verify(password, user.password_hash):
-        raise ValueError("用户名或密码错误")
+        raise BusinessException(
+            ErrorCode.UNAUTHORIZED,
+            "用户名或密码错误",
+        )
 
     # 使用数据库用户 ID 作为 JWT 身份标识
-    token = create_access_token(str(user.id))
+    token = create_access_token(
+        str(user.id),
+        token_type="user_id",
+    )
+
+    # 过滤密码哈希等敏感字段
+    safe_user = UserResponse.model_validate(user)
 
     return {
         "access_token": token,
         "token_type": "bearer",
-        "user": user,
+        "user": safe_user,
     }
 
 
@@ -80,6 +110,7 @@ def update_user_profile(
     if user is None:
         return None
 
+    # 只更新请求中明确提供的字段
     update_data = payload.model_dump(exclude_unset=True)
 
     for field, value in update_data.items():
