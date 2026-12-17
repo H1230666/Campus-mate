@@ -10,10 +10,27 @@
 
 import os
 from collections.abc import Generator
+from pathlib import Path
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
+
+try:  # 未安装 python-dotenv 时仍允许纯环境变量启动
+    from dotenv import load_dotenv
+except ImportError:  # pragma: no cover
+    load_dotenv = None
+
+ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
+
+
+def _load_env_file(path: Path = ENV_FILE) -> None:
+    """显式加载根目录 .env；已存在的进程环境变量优先（override=False）。"""
+    if load_dotenv is not None and path.exists():
+        load_dotenv(path, override=False)
+
+
+_load_env_file()
 
 APP_ENV = os.getenv("APP_ENV", "dev").strip().lower()
 
