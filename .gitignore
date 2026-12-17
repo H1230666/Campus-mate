@@ -162,3 +162,7 @@ htmlcov/
 .idea/
 *.iml
 *.name
+
+# SQLite local databases (v0.2)
+backend/*.db
+backend/*.db-*

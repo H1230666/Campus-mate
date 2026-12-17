@@ -3,9 +3,19 @@
 from fastapi import FastAPI
 
 from app.core.exception_handler import register_exception_handler
+from app.db.seed import seed_demo_data
+from app.db.session import SessionLocal, init_db
+from app.repositories.invitation_repo import cleanup_expired_drafts
 from app.routers import draft, join, publish, square, user
 
-app = FastAPI(title="Campus-mate API", version="0.1.0-alpha")
+# 启动即建表并写入演示数据：MySQL 下首次启动即可用，SQLite 下零配置
+init_db()
+with SessionLocal() as _db:
+    seed_demo_data(_db)
+# 启动时清理超过 14 天未更新的草稿（#23）
+cleanup_expired_drafts()
+
+app = FastAPI(title="Campus-mate API", version="0.2.0-beta")
 
 # 统一错误响应体：业务异常 / 校验异常 / HTTP 异常 / 未捕获异常
 register_exception_handler(app)
