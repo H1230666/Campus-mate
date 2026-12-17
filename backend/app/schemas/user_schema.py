@@ -87,7 +87,6 @@ class UserResponse(BaseModel):
     nickname: str | None
     phone: str | None
     avatar: str | None
-    is_active: bool
     create_time: datetime
     update_time: datetime
 
