@@ -5,9 +5,11 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.security import create_access_token
 from app.db.session import SessionLocal
 from app.main import app
 from app.models.invitation import Invitation
+from app.models.user import User
 
 client = TestClient(app)
 
@@ -20,6 +22,35 @@ def test_detail_invalid_id_returns_422(raw_id):
 def test_missing_detail_returns_404_with_message(dataset):
     response = client.get("/api/invitations/999999")
     assert response.status_code == 404 and response.json()["msg"] == "邀约不存在"
+    assert response.json()["code"] == 42001
+
+
+def test_public_detail_exposes_membership_without_requiring_login(dataset):
+    detail = client.get("/api/invitations/1").json()
+    assert detail["participants"] == []
+    assert detail["participant_count"] == 0
+    assert not detail["joined"] and detail["can_join"]
+
+
+def test_detail_recognizes_publisher_and_treats_disabled_viewer_as_anonymous(dataset):
+    with SessionLocal() as db:
+        publisher = User(username="square_owner", nickname="发布者", password_hash="unused")
+        db.add(publisher)
+        db.flush()
+        db.get(Invitation, 1).publisher_id = publisher.id
+        db.commit()
+        try:
+            token = create_access_token(str(publisher.id), token_type="user_id")
+            headers = {"Authorization": f"Bearer {token}"}
+            owner = client.get("/api/invitations/1", headers=headers).json()
+            assert owner["joined"] and not owner["can_join"]
+            assert owner["participants"] == []
+            publisher.is_active = False
+            db.commit()
+            assert not client.get("/api/invitations/1", headers=headers).json()["joined"]
+        finally:
+            db.delete(publisher)
+            db.commit()
 
 
 @pytest.mark.parametrize(

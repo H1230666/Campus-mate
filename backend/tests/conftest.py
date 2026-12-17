@@ -26,6 +26,7 @@ def reset_database():
 
 from sqlalchemy import delete  # noqa: E402
 
+from app.db.base import Base  # noqa: E402
 from app.db.session import SessionLocal  # noqa: E402
 from app.models.invitation import Invitation  # noqa: E402
 
@@ -35,6 +36,10 @@ def dataset():
     """完全受控的数据，不依赖演示种子的过期时间。"""
     now = datetime.now(UTC).replace(tzinfo=None, microsecond=0)
     with SessionLocal() as db:
+        # #103 的种子成员使用同一组邀约 ID，替换数据前一并清理。
+        members = Base.metadata.tables.get("invitation_participant")
+        if members is not None:
+            db.execute(delete(members))
         db.execute(delete(Invitation))
         for i in range(1, 13):
             db.add(

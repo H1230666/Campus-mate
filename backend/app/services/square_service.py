@@ -7,8 +7,7 @@ import json
 import time
 from datetime import UTC, datetime
 
-from fastapi import HTTPException
-
+from app.core.exceptions import BusinessException, ErrorCode
 from app.core.security import SECRET_KEY
 from app.repositories import square_repo
 from app.schemas.invitation import InvitationStatus, InvitationType
@@ -52,11 +51,13 @@ def _decode_cursor(value: str, key: str) -> dict:
         datetime.fromisoformat(data["last_time"])
         return data
     except (ValueError, KeyError, TypeError, UnicodeError) as exc:
-        raise HTTPException(422, "分页凭据无效或已过期，请刷新列表") from exc
+        raise BusinessException(
+            ErrorCode.PARAM_VALIDATE_ERROR, "分页凭据无效或已过期，请刷新列表", status_code=422
+        ) from exc
 
 
-def _state(status: str, start_time: datetime, current: int, maximum: int) -> dict:
-    expired = start_time.astimezone(UTC) <= datetime.now(UTC)
+def _state(status: str, start_time: datetime, current: int, maximum: int, now: datetime) -> dict:
+    expired = start_time.astimezone(UTC) <= now
     shown = (
         "canceled"
         if status == "canceled"
@@ -80,8 +81,9 @@ def list_invitations(
 ) -> SquarePage:
     key = _filter_key(inv_type, inv_status, start_from, start_to, page_size)
     decoded = _decode_cursor(cursor, key) if cursor else None
+    now = datetime.now(UTC)
     total, items, has_more, watermark = square_repo.query_page(
-        page, page_size, inv_type, inv_status, start_from, start_to, decoded
+        page, page_size, inv_type, inv_status, start_from, start_to, decoded, now
     )
     next_cursor = None
     if has_more and items:
@@ -103,7 +105,7 @@ def list_invitations(
         list=[
             SquareItem(
                 **item.model_dump(),
-                **_state(item.status.value, item.start_time, item.current_count, item.max_count),
+                **_state(item.status.value, item.start_time, item.current_count, item.max_count, now),
             )
             for item in items
         ],
@@ -112,16 +114,23 @@ def list_invitations(
     )
 
 
-def get_invitation(invitation_id: int) -> InvitationDetail | None:
+def get_invitation(invitation_id: int, viewer_id: int | None = None) -> InvitationDetail | None:
     item = square_repo.get_detail(invitation_id)
     if item is None:
         return None
     if item["status"] not in {"recruiting", "full", "finished", "canceled"}:
-        raise HTTPException(404, "邀约不存在或已下线")
-    state = _state(item["status"], item["start_time"], item["current_count"], item["max_count"])
+        return None
+    state = _state(
+        item["status"], item["start_time"], item["current_count"], item["max_count"], datetime.now(UTC)
+    )
+    joined = viewer_id is not None and (
+        viewer_id == item["publisher_id"]
+        or any(member["user_id"] == viewer_id for member in item["participants"])
+    )
+    state["can_join"] = state["can_join"] and not joined
     stored = item.pop("status")
     messages = {
-        "recruiting": "邀约正在招募，可以申请加入",
+        "recruiting": "邀约正在招募" if joined else "邀约正在招募，可以申请加入",
         "full": "当前名额已满",
         "finished": "邀约已经开始或结束，暂不接受加入",
         "canceled": "发起人已取消该邀约",
@@ -131,5 +140,7 @@ def get_invitation(invitation_id: int) -> InvitationDetail | None:
         **state,
         status=state["display_status"],
         stored_status=stored,
+        participant_count=len(item["participants"]),
+        joined=joined,
         state_message=messages[state["display_status"]],
     )

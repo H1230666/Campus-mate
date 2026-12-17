@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import and_, func, or_, select
 
+from app.db.base import Base
 from app.db.session import SessionLocal
 from app.models.invitation import Invitation
 from app.schemas.invitation import InvitationOut, InvitationStatus, InvitationType
@@ -36,13 +37,18 @@ def query_page(
     start_from: datetime | None,
     start_to: datetime | None,
     cursor: dict | None,
+    now: datetime,
 ) -> tuple[int, list[InvitationOut], bool, int]:
     """优先按(created_at,id)向后查询；保留旧page接口但前端不再用offset翻页。"""
     with SessionLocal() as db:
         watermark = (
             cursor["watermark"] if cursor else (db.scalar(select(func.max(Invitation.id))) or 0)
         )
-        conditions = [Invitation.id <= watermark, Invitation.status.in_(["recruiting", "full"])]
+        conditions = [
+            Invitation.id <= watermark,
+            Invitation.status.in_(["recruiting", "full"]),
+            Invitation.start_time > now.replace(tzinfo=None),
+        ]
         if inv_type is not None:
             conditions.append(Invitation.type == inv_type.value)
         if inv_status is not None:
@@ -53,10 +59,11 @@ def query_page(
                         Invitation.current_count >= Invitation.max_count,
                     )
                 )
-            else:
+            elif inv_status == InvitationStatus.RECRUITING:
                 conditions.append(Invitation.status == "recruiting")
                 conditions.append(Invitation.current_count < Invitation.max_count)
-            conditions.append(Invitation.start_time > datetime.now(UTC).replace(tzinfo=None))
+            else:
+                return 0, [], False, watermark
         if start_from is not None:
             conditions.append(
                 Invitation.start_time >= start_from.astimezone(UTC).replace(tzinfo=None)
@@ -93,7 +100,22 @@ def get_detail(invitation_id: int) -> dict | None:
         def utc(value: datetime) -> datetime:
             return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
+        # #103 注册参与者表后，在同一会话读取报名记录；旧版只有总人数，不能推断成员。
+        members = Base.metadata.tables.get("invitation_participant")
+        participants = []
+        if members is not None:
+            query = (
+                select(members.c.user_id, members.c.created_at)
+                .where(members.c.invitation_id == invitation_id)
+                .order_by(members.c.created_at, members.c.id)
+            )
+            participants = [
+                {"user_id": user_id, "joined_at": utc(created_at)}
+                for user_id, created_at in db.execute(query)
+            ]
+
         return {
+            "participants": participants,
             "id": row.id,
             "title": row.title,
             "type": row.type,

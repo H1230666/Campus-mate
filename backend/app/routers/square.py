@@ -3,8 +3,9 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request
 
+from app.core.auth import get_optional_user_id
 from app.core.exceptions import BusinessException, ErrorCode
 from app.schemas.invitation import InvitationStatus, InvitationType
 from app.schemas.square import InvitationDetail, SquarePage
@@ -14,14 +15,21 @@ router = APIRouter(prefix="/api/invitations", tags=["square"])
 MAX_PAGE_SIZE = 50
 MAX_PAGE = 10000
 MAX_ID = 2147483647
+SIZE_DESCRIPTION = "每页条数，默认 10；超过 50 自动截断为 50"
+
+
+def _invalid_query(message: str) -> BusinessException:
+    return BusinessException(ErrorCode.PARAM_VALIDATE_ERROR, message, status_code=422)
 
 
 @router.get("", response_model=SquarePage)
 def list_invitations(
     request: Request,
     page: int = Query(default=1, ge=1, le=MAX_PAGE),
-    page_size: int | None = Query(default=None, ge=1, le=2147483647),
-    page_size_alias: int | None = Query(default=None, alias="pageSize", ge=1, le=2147483647),
+    page_size: int | None = Query(default=None, ge=1, le=2147483647, description=SIZE_DESCRIPTION),
+    page_size_alias: int | None = Query(
+        default=None, alias="pageSize", ge=1, le=2147483647, description=SIZE_DESCRIPTION
+    ),
     inv_type: InvitationType | None = Query(default=None, alias="type"),
     inv_status: InvitationStatus | None = Query(default=None, alias="status"),
     start_from: datetime | None = Query(
@@ -41,14 +49,14 @@ def list_invitations(
         "cursor",
     ):
         if len(request.query_params.getlist(name)) > 1:
-            raise HTTPException(422, "查询参数不能重复")
+            raise _invalid_query("查询参数不能重复")
     if page_size is not None and page_size_alias is not None and page_size != page_size_alias:
-        raise HTTPException(422, "page_size与pageSize不能冲突")
+        raise _invalid_query("page_size与pageSize不能冲突")
     for value in (start_from, start_to):
         if value is not None and value.tzinfo is None:
-            raise HTTPException(422, "时间筛选必须带时区")
+            raise _invalid_query("时间筛选必须带时区")
     if start_from and start_to and start_from > start_to:
-        raise HTTPException(422, "开始日期不能晚于结束日期")
+        raise _invalid_query("开始日期不能晚于结束日期")
     size = min(
         page_size
         if page_size is not None
@@ -63,8 +71,11 @@ def list_invitations(
 
 
 @router.get("/{invitation_id}", response_model=InvitationDetail)
-def get_invitation(invitation_id: Annotated[int, Path(ge=1, le=MAX_ID)]) -> InvitationDetail:
-    item = square_service.get_invitation(invitation_id)
+def get_invitation(
+    invitation_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    viewer_id: int | None = Depends(get_optional_user_id),
+) -> InvitationDetail:
+    item = square_service.get_invitation(invitation_id, viewer_id)
     if item is None:
-        raise BusinessException(ErrorCode.NOT_FOUND, "邀约不存在")
+        raise BusinessException(ErrorCode.INVITATION_NOT_FOUND, "邀约不存在", status_code=404)
     return item

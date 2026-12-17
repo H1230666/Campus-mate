@@ -25,6 +25,11 @@ class SquarePage(BaseModel):
     next_cursor: str | None = None
 
 
+class SquareParticipant(BaseModel):
+    user_id: int
+    joined_at: datetime
+
+
 class InvitationDetail(BaseModel):
     id: int
     title: str
@@ -42,3 +47,6 @@ class InvitationDetail(BaseModel):
     description: str | None
     created_at: datetime
     state_message: str
+    participants: list[SquareParticipant] = Field(default_factory=list)
+    participant_count: int = Field(default=0, ge=0)
+    joined: bool = False

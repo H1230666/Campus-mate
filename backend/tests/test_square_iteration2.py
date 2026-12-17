@@ -14,6 +14,21 @@ from app.services import square_service
 client = TestClient(app)
 
 
+def test_all_tab_is_union_of_active_tabs_and_expired_detail_still_opens():
+    def page(**params):
+        return client.get("/api/invitations", params=params).json()
+
+    all_cards = page()
+    recruiting, full = page(status="recruiting"), page(status="full")
+    assert all_cards["total"] == recruiting["total"] + full["total"] == 6
+    assert {row["id"] for row in all_cards["list"]} == {
+        row["id"] for row in recruiting["list"] + full["list"]
+    }
+    assert not any(row["is_expired"] for row in all_cards["list"])
+    assert page(type="other")["total"] == 0
+    assert client.get("/api/invitations/8").json()["display_status"] == "finished"
+
+
 def test_cursor_walk_has_no_duplicates_or_missing_tied_timestamps(dataset):
     ids = []
     cursor = None
@@ -150,6 +165,7 @@ def test_time_filter_is_timezone_aware_and_inclusive(dataset):
 def test_invalid_query_has_safe_422_response(params):
     response = client.get("/api/invitations", params=params)
     assert response.status_code == 422
+    assert response.json()["code"] == 40001
     assert set(response.json()) == {"code", "msg", "data"}
     assert "Traceback" not in response.text
 

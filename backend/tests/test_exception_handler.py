@@ -28,11 +28,11 @@ def test_business_exception_returns_unified_body():
     assert body["data"] is None
 
 
-def test_http_exception_returns_unified_body():
+def test_missing_invitation_returns_unified_body():
     resp = client.get("/api/invitations/99999")
     assert resp.status_code == 404
     body = resp.json()
-    assert body["code"] == 404
+    assert body["code"] == ErrorCode.INVITATION_NOT_FOUND.value
     assert body["msg"] == "邀约不存在"
     assert body["data"] is None
 

@@ -24,3 +24,17 @@ async def get_current_user_id(
     if user is None or not user.is_active:
         raise HTTPException(status_code=401, detail="请重新登录")
     return user_id
+
+
+async def get_optional_user_id(
+    authorization: str | None = Header(default=None),
+    x_user_id: int | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> int | None:
+    """公开详情沿用主线账号校验；未登录或账号失效时仍可匿名查看。"""
+    try:
+        return await get_current_user_id(authorization, x_user_id, db)
+    except HTTPException as exc:
+        if exc.status_code != 401:
+            raise
+        return None
