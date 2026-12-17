@@ -76,7 +76,7 @@ def test_expired_token_is_rejected():
     assert response.status_code == 401
 
 
-def test_expired_token_is_rejected_by_profile_endpoint():
+def test_profile_rejects_missing_malformed_and_invalid_token():
     assert client.get("/api/user/info").status_code == 401
     assert client.get("/api/user/info", headers={"Authorization": "Token abc"}).status_code == 401
     assert (
