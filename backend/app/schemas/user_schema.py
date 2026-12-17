@@ -63,6 +63,20 @@ class UserUpdate(BaseModel):
     phone: str | None = Field(default=None, description="手机号，11 位，1 开头")
     avatar: str | None = Field(default=None, max_length=255, description="头像链接")
 
+    @field_validator("nickname")
+    @classmethod
+    def validate_display_name(cls, value: str | None) -> str:
+        if not value or not re.fullmatch(r"[一-鿿a-zA-Z0-9_-]{1,32}", value):
+            raise ValueError("昵称限1至32个汉字、字母、数字、下划线或短横线")
+        return value
+
+    @field_validator("avatar")
+    @classmethod
+    def validate_image_url(cls, value: str | None) -> str | None:
+        if value and not re.fullmatch(r"https://[A-Za-z0-9.-]+/[^\s<>]+", value):
+            raise ValueError("请填写 HTTPS 图片链接")
+        return value or None
+
     @field_validator("phone")
     @classmethod
     def check_phone(cls, v: str | None) -> str | None:
