@@ -3,7 +3,7 @@
     <image class="avatar" wx:if="{{avatar}}" src="{{avatar}}" mode="aspectFill"></image>
     <view class="avatar avatar-empty" wx:else style="width:120rpx;height:120rpx;line-height:120rpx;text-align:center;border-radius:50%;background:#f2f3f5;color:#9aa0a6;font-size:24rpx;">搭子</view>
     <view class="nickname">{{nickname}}</view>
-    <view class="openid">openid：{{openid}}</view>
+    <view class="openid">账号：{{username}}</view>
 
     <view class="section-title">兴趣标签</view>
     <view class="tags">
@@ -17,5 +17,15 @@
   <view class="actions">
     <button class="btn primary" bindtap="goEdit">编辑资料</button>
     <button class="btn" bindtap="logout">退出登录</button>
+  </view>
+</view>
+
+<view wx:if="{{editing}}" class="mask">
+  <view class="sheet">
+    <text>编辑个人资料</text>
+    <input placeholder="昵称（1 至 32 个字符）" maxlength="64" value="{{nameInput}}" bindinput="editName"/>
+    <input placeholder="HTTPS 头像链接，留空清除" maxlength="512" value="{{imageInput}}" bindinput="editImage"/>
+    <button type="primary" loading="{{saving}}" disabled="{{saving}}" bindtap="saveProfile">保存</button>
+    <button disabled="{{saving}}" bindtap="cancelEdit">取消</button>
   </view>
 </view>
