@@ -158,6 +158,18 @@ def create_invitation(
     client_request_id: str | None = None,
 ) -> InvitationOut:
     """写入一条邀约；带 ``client_request_id`` 时保证同一用户幂等。"""
+    invitation, _ = create_invitation_idempotent(
+        payload, publisher_id, client_request_id=client_request_id
+    )
+    return invitation
+
+
+def create_invitation_idempotent(
+    payload: InvitationCreate,
+    publisher_id: int,
+    client_request_id: str | None = None,
+) -> tuple[InvitationOut, bool]:
+    """写入邀约并返回 ``(邀约, 是否本次新建)``，供幂等重试跳过草稿清理。"""
     with _session() as db:
         if client_request_id:
             existing = db.scalar(
@@ -167,7 +179,7 @@ def create_invitation(
                 )
             )
             if existing is not None:
-                return _to_out(existing)
+                return _to_out(existing), False
 
         row = Invitation(
             title=payload.title,
@@ -197,9 +209,9 @@ def create_invitation(
                     )
                 )
                 if existing is not None:
-                    return _to_out(existing)
+                    return _to_out(existing), False
             raise
-        return _to_out(row)
+        return _to_out(row), True
 
 
 def join_invitation(
@@ -319,6 +331,8 @@ def list_drafts(publisher_id: int) -> list[InvitationDraftOut]:
 
 
 def get_draft_by_id(publisher_id: int, draft_id: int) -> InvitationDraftOut | None:
+    # 详情接口也要先清过期草稿，避免绕过列表接口直接打开过期草稿
+    cleanup_expired_drafts()
     with _session() as db:
         row = db.scalar(
             select(Draft).where(Draft.id == draft_id, Draft.publisher_id == publisher_id)
@@ -361,6 +375,7 @@ def create_draft(publisher_id: int, payload: InvitationDraftIn) -> InvitationDra
 def update_draft(
     publisher_id: int, draft_id: int, payload: InvitationDraftIn
 ) -> InvitationDraftOut | None:
+    cleanup_expired_drafts()
     with _session() as db:
         row = db.scalar(
             select(Draft).where(Draft.id == draft_id, Draft.publisher_id == publisher_id)
