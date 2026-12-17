@@ -1,12 +1,40 @@
 // frontend/utils/request.js
 const baseUrl = "http://127.0.0.1:8000"; // 后端接口地址，上线改成真实地址
+
+// 业务错误码 → 兜底中文提示（后端返回 msg 时以 msg 为准）
+const CODE_HINTS = {
+  400: "请求参数有误",
+  40001: "参数校验失败，请检查填写内容",
+  401: "登录已失效，请重新登录",
+  403: "没有权限执行该操作",
+  404: "请求的内容不存在",
+  405: "请求方式不支持",
+  42001: "邀约不存在或已被删除",
+  42002: "名额已满，无法加入",
+  42003: "你已经加入过该邀约",
+  42004: "你还没有加入该邀约",
+  42005: "当前状态下不允许该操作",
+  42006: "邀约已结束，无法继续操作",
+  42007: "只有发布者可以进行该操作",
+  50001: "服务器开小差了，请稍后再试"
+};
+
 const showToast = (msg) => {
   wx.showToast({
     title: msg,
     icon: "none",
     duration: 2000
-  })
-}
+  });
+};
+
+/**
+ * 统一解析错误提示：优先使用后端 msg，其次按业务码兜底。
+ */
+const resolveMessage = (body, fallback) => {
+  if (body && body.msg) return body.msg;
+  if (body && CODE_HINTS[body.code]) return CODE_HINTS[body.code];
+  return fallback;
+};
 
 const request = (options) => {
   return new Promise((resolve, reject) => {
@@ -19,34 +47,41 @@ const request = (options) => {
         "Authorization": wx.getStorageSync("token") || ""
       },
       success: (res) => {
-        // 捕获后端错误码
+        const body = res.data || {};
         if (res.statusCode >= 200 && res.statusCode < 300) {
-          if (res.data.code !== 0) {
-            showToast(res.data.msg || "业务请求异常");
-            reject(res.data);
+          // 捕获后端业务错误码
+          if (body.code !== 0) {
+            showToast(resolveMessage(body, "业务请求异常"));
+            reject(body);
             return;
           }
-          resolve(res.data);
-        } else if (res.statusCode === 401) {
-          showToast("登录已失效，请重新登录");
-          wx.navigateTo({url: "/pages/login/login"});
-          reject(res);
-        } else if (res.statusCode === 404) {
-          wx.navigateTo({url: "/pages/error/error"});
-          reject(res);
-        } else {
-          showToast(`服务器错误：${res.statusCode}`);
-          reject(res);
+          resolve(body);
+          return;
         }
+        if (res.statusCode === 401) {
+          showToast(resolveMessage(body, "登录已失效，请重新登录"));
+          wx.navigateTo({ url: "/pages/login/login" });
+          reject(body);
+          return;
+        }
+        if (res.statusCode === 404) {
+          showToast(resolveMessage(body, "请求的内容不存在"));
+          wx.navigateTo({ url: "/pages/error/error" });
+          reject(body);
+          return;
+        }
+        // 403 / 409 / 422 等业务错误：只弹提示，不跳错误页
+        showToast(resolveMessage(body, `请求失败（${res.statusCode}）`));
+        reject(body);
       },
       fail: (err) => {
         // 网络失败、断网
         showToast("网络请求失败，请检查网络");
-        wx.navigateTo({url: "/pages/error/error"});
+        wx.navigateTo({ url: "/pages/error/error" });
         reject(err);
       }
-    })
-  })
-}
+    });
+  });
+};
 
 export default request;
