@@ -17,11 +17,14 @@ DATABASE_URL=mysql+pymysql://campus:campus@127.0.0.1:3306/campus_mate?charset=ut
 
 没有 MySQL 时可以不配 `DATABASE_URL`，默认使用 `sqlite:///./campus_mate.db`，功能一致。
 
+应用启动时会自动读取仓库根目录 `.env`（`python-dotenv`，已有环境变量优先）；也可以在启动
+Uvicorn 时显式指定 `--env-file ../.env`，两种方式等价。
+
 首次启动时应用会自动：
 
 1. `Base.metadata.create_all()` 建表；
 2. 空库时写入 8 条演示邀约；
-3. 清理超过 14 天未更新的草稿（应用启动时 + 每次草稿列表/读取时触发）。
+3. 清理超过 14 天未更新的草稿（应用启动时 + 每次草稿列表/详情/保存/更新/读取时触发）。
 
 也可以手动执行 `backend/sql/schema.sql` 建库建表。
 
@@ -44,9 +47,9 @@ DATABASE_URL=mysql+pymysql://campus:campus@127.0.0.1:3306/campus_mate?charset=ut
 ## 5. 验证“重启不丢数据”
 
 ```bash
-# 1. 启动
+# 1. 启动（自动读取根目录 .env；也可显式 --env-file ../.env）
 cd backend
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --env-file ../.env
 # 2. 发布一条邀约（X-User-Id 仅 dev/test 可用）
 curl -X POST http://127.0.0.1:8000/api/invitations \
   -H "Content-Type: application/json" -H "X-User-Id: 9001" \
