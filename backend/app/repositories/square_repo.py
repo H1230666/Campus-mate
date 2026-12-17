@@ -81,3 +81,28 @@ def query_page(
             query.order_by(Invitation.created_at.desc(), Invitation.id.desc()).limit(page_size + 1)
         ).all()
         return total, [as_out(row) for row in rows[:page_size]], len(rows) > page_size, watermark
+
+
+def get_detail(invitation_id: int) -> dict | None:
+    """详情允许未来状态机写入的finished/canceled，不反向修改持久化状态。"""
+    with SessionLocal() as db:
+        row = db.get(Invitation, invitation_id)
+        if row is None:
+            return None
+
+        def utc(value: datetime) -> datetime:
+            return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+        return {
+            "id": row.id,
+            "title": row.title,
+            "type": row.type,
+            "location": row.location,
+            "start_time": utc(row.start_time),
+            "current_count": row.current_count,
+            "max_count": row.max_count,
+            "status": row.status,
+            "publisher_id": row.publisher_id,
+            "description": row.description,
+            "created_at": utc(row.created_at),
+        }

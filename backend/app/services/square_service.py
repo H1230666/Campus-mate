@@ -11,9 +11,8 @@ from fastapi import HTTPException
 
 from app.core.security import SECRET_KEY
 from app.repositories import square_repo
-from app.repositories.invitation_repo import get_invitation as repo_get
-from app.schemas.invitation import InvitationOut, InvitationStatus, InvitationType
-from app.schemas.square import SquareItem, SquarePage
+from app.schemas.invitation import InvitationStatus, InvitationType
+from app.schemas.square import InvitationDetail, SquareItem, SquarePage
 
 CURSOR_TTL_SECONDS = 1800
 
@@ -113,5 +112,24 @@ def list_invitations(
     )
 
 
-def get_invitation(invitation_id: int) -> InvitationOut | None:
-    return repo_get(invitation_id)
+def get_invitation(invitation_id: int) -> InvitationDetail | None:
+    item = square_repo.get_detail(invitation_id)
+    if item is None:
+        return None
+    if item["status"] not in {"recruiting", "full", "finished", "canceled"}:
+        raise HTTPException(404, "邀约不存在或已下线")
+    state = _state(item["status"], item["start_time"], item["current_count"], item["max_count"])
+    stored = item.pop("status")
+    messages = {
+        "recruiting": "邀约正在招募，可以申请加入",
+        "full": "当前名额已满",
+        "finished": "邀约已经开始或结束，暂不接受加入",
+        "canceled": "发起人已取消该邀约",
+    }
+    return InvitationDetail(
+        **item,
+        **state,
+        status=state["display_status"],
+        stored_status=stored,
+        state_message=messages[state["display_status"]],
+    )

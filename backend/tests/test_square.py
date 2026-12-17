@@ -136,4 +136,4 @@ def test_detail_invalid_id_type_is_client_error():
 def test_detail_returns_valid_status():
     resp = client.get("/api/invitations/1")
     assert resp.status_code == 200
-    assert resp.json()["status"] in ("recruiting", "full")
+    assert resp.json()["status"] in ("recruiting", "full", "finished", "canceled")
