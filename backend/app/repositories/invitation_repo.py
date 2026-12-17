@@ -92,8 +92,15 @@ def _utc(value: datetime | None) -> datetime | None:
 
 
 def _naive_utc(value: datetime | None) -> datetime | None:
+    """统一转成“不带时区的 UTC”。
+
+    注意：数据库里存的就是 naive UTC，不能再走 ``astimezone``——
+    naive datetime 会被当成服务器本地时区（CST +8），把未来时间算成过去。
+    """
     if value is None:
         return None
+    if value.tzinfo is None:
+        return value
     return value.astimezone(UTC).replace(tzinfo=None)
 
 
@@ -266,6 +273,13 @@ def join_invitation(
         # 发布者已计入 current_count（发布即为 1 人），不能重复加入
         if row.publisher_id == user_id:
             return _to_out(row), ErrorCode.ALREADY_JOINED
+
+        # 活动时间已到：即使定时任务还没扫到，也在报名时报“已结束”（issue #90）
+        if _naive_utc(row.start_time) <= utcnow():
+            row.status = InvitationStatus.FINISHED.value
+            row.updated_at = utcnow()
+            db.flush()
+            return _to_out(row), ErrorCode.INVITATION_FINISHED
 
         current_status = InvitationStatus(row.status)
         if current_status == InvitationStatus.FINISHED:
@@ -490,6 +504,30 @@ def transition_status(
         row.updated_at = utcnow()
         db.flush()
         return _to_out(row)
+
+
+# ---------- 过期自动结束 ----------
+
+
+@_retry_on_lock
+def expire_due_invitations(now: datetime | None = None) -> int:
+    """把活动时间已到的招募中 / 已满邀约置为已结束，返回更新条数（issue #90）。"""
+    cutoff = _naive_utc(now or datetime.now(UTC))
+    with _session() as db:
+        result = db.execute(
+            update(Invitation)
+            .where(
+                Invitation.status.in_(
+                    [
+                        InvitationStatus.RECRUITING.value,
+                        InvitationStatus.FULL.value,
+                    ]
+                ),
+                Invitation.start_time <= cutoff,
+            )
+            .values(status=InvitationStatus.FINISHED.value, updated_at=utcnow())
+        )
+        return int(result.rowcount or 0)
 
 
 # ---------- 草稿 ----------

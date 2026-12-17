@@ -9,6 +9,7 @@ from app.schemas.invitation import (
     InvitationStatus,
     InvitationType,
 )
+from app.services.expiry_service import expire_due_invitations
 
 
 def list_invitations(
@@ -17,6 +18,8 @@ def list_invitations(
     inv_type: InvitationType | None,
     inv_status: InvitationStatus | None = None,
 ) -> InvitationListResponse:
+    # 先结束到期邀约，避免广场继续展示“招募中”的过期活动（issue #90）
+    expire_due_invitations()
     total, items = repo_list(page, page_size, inv_type, inv_status)
     return InvitationListResponse(
         total=total, page=page, page_size=page_size, list=items

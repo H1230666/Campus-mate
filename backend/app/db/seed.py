@@ -17,6 +17,17 @@ def _dt(days_ago: int, hour: int) -> datetime:
     return candidate
 
 
+def _start(days_ahead: int, hour: int) -> datetime:
+    """演示邀约的活动时间：必须是未来，否则启动就会被过期任务置为已结束。"""
+    now = datetime.now(UTC).replace(tzinfo=None, microsecond=0)
+    candidate = (now + timedelta(days=days_ahead)).replace(
+        hour=hour, minute=0, second=0, microsecond=0
+    )
+    if candidate <= now:
+        candidate += timedelta(days=1)
+    return candidate
+
+
 #: 演示邀约的报名成员（不含发布者）。
 #: 人数口径：current_count 包含发布者，所以这里的人数 = current_count - 1。
 #: 例如 id=1 的 current_count=2，就补 1 条参与者记录，保证详情页“人数”与
@@ -50,21 +61,21 @@ def seed_demo_data(db: Session) -> None:
     total = db.scalar(select(func.count()).select_from(Invitation)) or 0
     if total == 0:
         rows = [
-            (1, "图书馆自习搭子", "study", "图书馆三楼自习区", _dt(0, 9), 2, 4, "recruiting", 101,
+            (1, "图书馆自习搭子", "study", "图书馆三楼自习区", _start(0, 9), 2, 4, "recruiting", 101,
              "一起备考六级，互相监督。", _dt(2, 20)),
-            (2, "羽毛球约球", "sport", "东区体育馆", _dt(1, 19), 4, 4, "full", 102,
+            (2, "羽毛球约球", "sport", "东区体育馆", _start(1, 19), 4, 4, "full", 102,
              "双打还差一位，水平不限。", _dt(2, 18)),
-            (3, "食堂拼饭", "food", "二食堂二楼", _dt(0, 12), 1, 3, "recruiting", 103,
+            (3, "食堂拼饭", "food", "二食堂二楼", _start(0, 12), 1, 3, "recruiting", 103,
              "新开的麻辣香锅，来两个饭搭子。", _dt(1, 21)),
-            (4, "周末爬山", "travel", "校门口集合", _dt(3, 8), 3, 6, "recruiting", 104,
+            (4, "周末爬山", "travel", "校门口集合", _start(3, 8), 3, 6, "recruiting", 104,
              "周末郊外徒步，AA 拼车。", _dt(1, 17)),
-            (5, "算法刷题小组", "study", "一教 204", _dt(0, 15), 5, 5, "full", 105,
+            (5, "算法刷题小组", "study", "一教 204", _start(1, 15), 5, 5, "full", 105,
              "LeetCode 每日一题。", _dt(0, 22)),
-            (6, "夜跑五公里", "sport", "西操场", _dt(0, 21), 2, 8, "recruiting", 106,
+            (6, "夜跑五公里", "sport", "西操场", _start(2, 21), 2, 8, "recruiting", 106,
              "配速 6 分半，轻松跑。", _dt(0, 20)),
-            (7, "奶茶探店", "food", "北门商业街", _dt(1, 16), 2, 4, "recruiting", 107,
+            (7, "奶茶探店", "food", "北门商业街", _start(0, 16), 2, 4, "recruiting", 107,
              "新店开业，第二杯半价。", _dt(0, 18)),
-            (8, "校园摄影扫街", "other", "樱花大道", _dt(2, 10), 1, 3, "recruiting", 108,
+            (8, "校园摄影扫街", "other", "樱花大道", _start(2, 10), 1, 3, "recruiting", 108,
              "互相当模特，手机相机皆可。", _dt(0, 16)),
         ]
         for item in rows:
