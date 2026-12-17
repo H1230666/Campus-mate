@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from jose import jwt
 from pydantic import ValidationError
 
+from app.core import security
 from app.core.security import (
     ALGORITHM,
     SECRET_KEY,
@@ -85,6 +86,27 @@ def test_expired_token_is_rejected_by_profile_endpoint():
 
 
 def test_profile_with_valid_token_returns_user():
+    if hasattr(security, "get_current_user_id"):
+        # A 的 #109 合入后，业务接口统一使用数据库 user_id 类型的 token
+        register = client.post(
+            "/api/user/register",
+            json={"username": "profile_regression", "password": "abc12345"},
+        )
+        assert register.status_code == 200
+        login = client.post(
+            "/api/user/login",
+            json={"username": "profile_regression", "password": "abc12345"},
+        )
+        assert login.status_code == 200
+        token = login.json()["data"]["access_token"]
+        response = client.get("/api/user/info", headers={"Authorization": f"Bearer {token}"})
+        assert response.status_code == 200
+        body = response.json()
+        assert body["code"] == 200
+        assert body["data"]["username"] == "profile_regression"
+        return
+
+    # 兼容 #109 合入前的 openid 登录态
     token = create_access_token("openid-regression")
     response = client.get("/api/user/info", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
