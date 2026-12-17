@@ -156,6 +156,18 @@ def create_invitation(
     client_request_id: str | None = None,
 ) -> InvitationOut:
     """写入一条邀约；带 ``client_request_id`` 时保证同一用户幂等。"""
+    invitation, _ = create_invitation_idempotent(
+        payload, publisher_id, client_request_id=client_request_id
+    )
+    return invitation
+
+
+def create_invitation_idempotent(
+    payload: InvitationCreate,
+    publisher_id: int,
+    client_request_id: str | None = None,
+) -> tuple[InvitationOut, bool]:
+    """写入邀约并返回 ``(邀约, 是否本次新建)``，供幂等重试跳过草稿清理。"""
     with _session() as db:
         if client_request_id:
             existing = db.scalar(
@@ -165,7 +177,7 @@ def create_invitation(
                 )
             )
             if existing is not None:
-                return _to_out(existing)
+                return _to_out(existing), False
 
         row = Invitation(
             title=payload.title,
@@ -195,9 +207,9 @@ def create_invitation(
                     )
                 )
                 if existing is not None:
-                    return _to_out(existing)
+                    return _to_out(existing), False
             raise
-        return _to_out(row)
+        return _to_out(row), True
 
 
 def join_invitation(
