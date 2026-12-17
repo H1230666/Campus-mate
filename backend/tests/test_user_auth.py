@@ -294,3 +294,26 @@ def test_reject_missing_expiry(client):
     token = jwt.encode({"sub": "1", "type": "user_id"}, SECRET_KEY, algorithm=ALGORITHM)
     headers = {"Authorization": "Bearer " + token}
     assert client.get("/api/user/info", headers=headers).status_code == 401
+
+
+@pytest.mark.parametrize("name", ["", "a" * 33, "<script>", "   ", None])
+def test_profile_invalid_name(client, name):
+    register_user(client)
+    token = login_user(client).json()["data"]["access_token"]
+    headers = {"Authorization": "Bearer " + token}
+    r = client.put("/api/user/info", headers=headers, json={"nickname": name})
+    assert r.status_code in (400, 422)
+    assert client.get("/api/user/info", headers=headers).json()["data"]["nickname"] == "测试用户"
+
+
+def test_avatar_roundtrip(client):
+    register_user(client)
+    token = login_user(client).json()["data"]["access_token"]
+    headers = {"Authorization": "Bearer " + token}
+    for avatar in ["https://example.org/a.png", None]:
+        payload = {"nickname": "校园_01", "avatar": avatar}
+        assert client.put("/api/user/info", headers=headers, json=payload).status_code == 200
+        data = client.get("/api/user/info", headers=headers).json()["data"]
+        assert payload.items() <= data.items()
+    r = client.put("/api/user/info", headers=headers, json={"avatar": "javascript:bad"})
+    assert r.status_code in (400, 422)
