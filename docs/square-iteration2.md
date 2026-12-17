@@ -9,7 +9,7 @@
 ## 本地验证
 
 - 在 backend 目录运行 python -m pytest -q。默认强制使用内存 SQLite，避免继承开发库配置。
-- 在仓库根目录运行 node frontend/tests/square.test.cjs，覆盖详情和请求配置 9 项、列表交互 16 项。
+- 在仓库根目录运行 node frontend/tests/square.test.cjs，覆盖详情和请求配置 10 项、列表交互 16 项。
 - 在 backend 目录运行 python tools/verify_square_database.py，使用独立的 SQLite 文件验证跨进程读取、翻页和组合筛选。
 - 微信模拟器另验多页列表返回、断网后重试和已结束详情。Node 测试不覆盖真机渲染。
 
