@@ -1,3 +1,4 @@
+const session = require('../../utils/session')
 // 注册 / 完善资料：首次微信登录后补充昵称与兴趣标签
 const API_BASE = "http://127.0.0.1:8000"
 
@@ -5,7 +6,7 @@ function toast(title) {
   wx.showToast({ title, icon: "none" })
 }
 
-Page({
+Page(session.protect({
   data: {
     nickname: "",
     tags: ""
@@ -22,7 +23,7 @@ Page({
   submit() {
     const token = wx.getStorageSync("token")
     if (!token) {
-      wx.redirectTo({ url: "/pages/login/login" })
+      session.redirect(this, false)
       return
     }
 
@@ -47,6 +48,7 @@ Page({
       header: { Authorization: "Bearer " + token },
       data: { nickname, interest_tags: tags },
       success: res => {
+        if (res.statusCode === 401) return session.unauthorized(token)
         const body = res.data || {}
         if (res.statusCode === 200 && body.code === 200) {
           wx.showToast({ title: "保存成功" })
@@ -58,4 +60,4 @@ Page({
       fail: () => toast("网络异常，请确认后端已启动")
     })
   }
-})
+}))

@@ -1,3 +1,4 @@
+const session = require('../../utils/session')
 const api = require('../../utils/api')
 
 const TYPE_LABELS = {
@@ -19,7 +20,7 @@ function formatTime(value) {
   return `${date.getMonth() + 1}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-Page({
+Page(session.protect({
   data: {
     drafts: [],
     loading: true,
@@ -91,4 +92,4 @@ Page({
   onRetry() {
     this.loadDrafts()
   }
-})
+}))
