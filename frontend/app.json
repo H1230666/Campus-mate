@@ -3,6 +3,7 @@
     "pages/login/login",
     "pages/square/index",
     "pages/publish/index",
+    "pages/drafts/index",
     "pages/invitation/index",
     "pages/profile/index",
     "pages/register/index",
