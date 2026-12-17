@@ -4,12 +4,15 @@
 后续若要换成 Repository 类或异步 ORM，只需保持函数签名不变。
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from functools import wraps
+from time import sleep
+from typing import Any
 
-from sqlalchemy import delete, func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import BusinessException, ErrorCode
@@ -31,9 +34,41 @@ from app.schemas.invitation import (
     InvitationType,
     ParticipantOut,
 )
-from app.services.invitation_state import ensure_transition, status_for_count
+from app.services.invitation_state import ensure_transition
 
 DRAFT_EXPIRE_DAYS = 14
+
+#: 遇到数据库锁冲突（MySQL 1205/1213、SQLite database is locked）时的重试次数
+_MAX_LOCK_RETRIES = 4
+_LOCK_ERROR_HINTS = (
+    "locked",
+    "deadlock",
+    "try restarting transaction",
+    "1205",
+    "1213",
+)
+
+
+def _is_lock_error(exc: OperationalError) -> bool:
+    message = str(getattr(exc, "orig", exc)).lower()
+    return any(hint in message for hint in _LOCK_ERROR_HINTS)
+
+
+def _retry_on_lock(func: Callable[..., Any]) -> Callable[..., Any]:
+    """写操作遇到临时锁冲突时退避重试，避免并发报名/退出直接 500。"""
+
+    @wraps(func)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        for attempt in range(_MAX_LOCK_RETRIES):
+            try:
+                return func(*args, **kwargs)
+            except OperationalError as exc:
+                if attempt == _MAX_LOCK_RETRIES - 1 or not _is_lock_error(exc):
+                    raise
+                sleep(0.05 * (2**attempt))
+        raise AssertionError("unreachable")
+
+    return wrapper
 
 
 @contextmanager
@@ -210,6 +245,7 @@ def create_invitation(
         return _to_out(row)
 
 
+@_retry_on_lock
 def join_invitation(
     invitation_id: int, user_id: int
 ) -> tuple[InvitationOut | None, ErrorCode | None]:
@@ -249,22 +285,51 @@ def join_invitation(
         if joined is not None:
             return _to_out(row), ErrorCode.ALREADY_JOINED
 
+        # 原子占位：只有“仍在招募且未满”时这条 UPDATE 才会命中，
+        # 作为行锁之外的最终防线，保证并发下人数不会越过上限（issue #86）。
+        placed = db.execute(
+            update(Invitation)
+            .where(
+                Invitation.id == invitation_id,
+                Invitation.status == InvitationStatus.RECRUITING.value,
+                Invitation.current_count < Invitation.max_count,
+            )
+            .values(current_count=Invitation.current_count + 1, updated_at=utcnow())
+        )
+        if placed.rowcount != 1:
+            db.refresh(row)
+            error = (
+                ErrorCode.INVITATION_FINISHED
+                if InvitationStatus(row.status) == InvitationStatus.FINISHED
+                else ErrorCode.INVITATION_FULL
+            )
+            return _to_out(row), error
+
         db.add(
             InvitationParticipant(invitation_id=invitation_id, user_id=user_id)
         )
-        row.current_count += 1
-        row.status = status_for_count(row.current_count, row.max_count).value
-        row.updated_at = utcnow()
         try:
             db.flush()
         except IntegrityError:
-            # 同一用户并发重复提交：唯一约束兜底
+            # 同一用户并发重复提交：唯一约束兜底，整个事务回滚（含人数 +1）
             raise BusinessException(
                 ErrorCode.ALREADY_JOINED, "你已经加入过该邀约"
             ) from None
+
+        db.execute(
+            update(Invitation)
+            .where(
+                Invitation.id == invitation_id,
+                Invitation.current_count >= Invitation.max_count,
+            )
+            .values(status=InvitationStatus.FULL.value, updated_at=utcnow())
+        )
+        db.flush()
+        db.refresh(row)
         return _to_out(row), None
 
 
+@_retry_on_lock
 def leave_invitation(
     invitation_id: int, user_id: int
 ) -> tuple[InvitationOut | None, ErrorCode | None]:
@@ -295,10 +360,25 @@ def leave_invitation(
             return _to_out(row), ErrorCode.NOT_JOINED
 
         db.delete(participant)
-        row.current_count = max(1, row.current_count - 1)
-        row.status = status_for_count(row.current_count, row.max_count).value
-        row.updated_at = utcnow()
+        db.execute(
+            update(Invitation)
+            .where(
+                Invitation.id == invitation_id,
+                Invitation.current_count > 1,
+            )
+            .values(current_count=Invitation.current_count - 1, updated_at=utcnow())
+        )
+        # 有人退出后若人数回落到上限以下，状态从 full 回到 recruiting
+        db.execute(
+            update(Invitation)
+            .where(
+                Invitation.id == invitation_id,
+                Invitation.current_count < Invitation.max_count,
+            )
+            .values(status=InvitationStatus.RECRUITING.value, updated_at=utcnow())
+        )
         db.flush()
+        db.refresh(row)
         return _to_out(row), None
 
 
@@ -354,6 +434,7 @@ def get_invitation_detail(
         )
 
 
+@_retry_on_lock
 def transition_status(
     invitation_id: int, target: InvitationStatus, user_id: int
 ) -> InvitationOut:
