@@ -1,35 +1,96 @@
-"""登录态依赖。
+"""登录态依赖：JWT Bearer 优先，开发/测试环境兼容 X-User-Id。
 
-Alpha 阶段登录接口（issue #2）尚未合入，这里先用 ``X-User-Id`` 请求头
-作为临时身份来源，保证发布/草稿接口可以独立开发与联调。
+#109 合入后小程序登录页写入的是 ``token``；#111 计划把全部写接口切到
+``Authorization: Bearer <token>``。为避免两套身份来源并存导致“只有 token 的
+用户被当成匿名”（评审 #103 指出的问题），本模块统一收口：
 
-⚠️ TODO(#2): 登录接口合入后，本函数必须改为解析
-``Authorization: Bearer <token>`` 并返回真实 user_id，随后删除 X-User-Id 分支。
-在此之前，非 dev/test 环境会直接拒绝该头，避免可伪造身份被带上生产。
+1. 请求带 ``Authorization: Bearer <token>`` 时，按 JWT 校验并返回 user_id；
+   token 无效/过期一律 401（带 ``WWW-Authenticate: Bearer``），不静默降级；
+2. 没有 Authorization 头时，dev/test 环境允许 ``X-User-Id`` 临时身份，
+   保持历史联调脚本与已有测试可用；生产环境直接 401；
+3. ``get_optional_user_id`` 供详情页这类“可选查看者”接口使用：
+   token 无效时按匿名处理，不阻断公开读接口。
 """
 
 import os
 
 from fastapi import Header, HTTPException, status
 
+from app.core.security import verify_access_token
+
 APP_ENV = os.getenv("APP_ENV", "dev").strip().lower()
+_DEV_ENVS = ("dev", "test")
+
+
+def _unauthorized(detail: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=detail,
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def _extract_bearer(authorization: str | None) -> str | None:
+    """取出 Bearer token；没有 Authorization 头返回 ``None``。"""
+    if not authorization or not authorization.strip():
+        return None
+    parts = authorization.split()
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        raise _unauthorized("Authorization 头格式应为 Bearer <token>")
+    return parts[1]
+
+
+def _user_id_from_token(token: str) -> int | None:
+    subject = verify_access_token(token, expected_type="user_id")
+    if subject is None:
+        return None
+    try:
+        user_id = int(subject)
+    except (TypeError, ValueError):
+        return None
+    return user_id if user_id > 0 else None
+
+
+def _user_id_from_header(x_user_id: int | None) -> int | None:
+    if x_user_id is None or x_user_id <= 0:
+        return None
+    return x_user_id
 
 
 def get_current_user_id(
+    authorization: str | None = Header(default=None),
     x_user_id: int | None = Header(default=None, alias="X-User-Id"),
 ) -> int:
-    """从请求头取当前用户 id；缺失或非法时返回 401。
+    """获取当前登录用户 id；未登录 / token 失效返回 401。"""
+    token = _extract_bearer(authorization)
+    if token is not None:
+        user_id = _user_id_from_token(token)
+        if user_id is None:
+            raise _unauthorized("token 无效或已过期，请重新登录")
+        return user_id
 
-    仅 dev/test 环境可用，其余环境返回 501，等待 #2 的 Bearer Token 接入。
-    """
-    if APP_ENV not in ("dev", "test"):
-        raise HTTPException(
-            status_code=status.HTTP_501_NOT_IMPLEMENTED,
-            detail="X-User-Id 仅开发环境可用，请使用 Authorization: Bearer <token>",
-        )
-    if x_user_id is None or x_user_id <= 0:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="未登录：缺少有效的 X-User-Id",
-        )
-    return x_user_id
+    if APP_ENV in _DEV_ENVS:
+        user_id = _user_id_from_header(x_user_id)
+        if user_id is not None:
+            return user_id
+        raise _unauthorized("未登录：缺少 Authorization: Bearer <token>")
+
+    raise _unauthorized("未登录，请先登录")
+
+
+def get_optional_user_id(
+    authorization: str | None = Header(default=None),
+    x_user_id: int | None = Header(default=None, alias="X-User-Id"),
+) -> int | None:
+    """可选查看者：无法识别身份时返回 ``None``，不阻断公开接口。"""
+    try:
+        token = _extract_bearer(authorization)
+    except HTTPException:
+        return None
+
+    if token is not None:
+        return _user_id_from_token(token)
+
+    if APP_ENV in _DEV_ENVS:
+        return _user_id_from_header(x_user_id)
+    return None

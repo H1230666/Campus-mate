@@ -1,11 +1,12 @@
 """邀约广场路由。"""
 
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.core.auth import get_optional_user_id
 from app.schemas.invitation import (
+    InvitationDetailOut,
     InvitationListResponse,
-    InvitationOut,
     InvitationStatus,
     InvitationType,
 )
@@ -24,9 +25,13 @@ def list_invitations(
     return square_service.list_invitations(page, page_size, inv_type, inv_status)
 
 
-@router.get("/{invitation_id}", response_model=InvitationOut)
-def get_invitation(invitation_id: int) -> InvitationOut:
-    item = square_service.get_invitation(invitation_id)
+@router.get("/{invitation_id}", response_model=InvitationDetailOut)
+def get_invitation(
+    invitation_id: int,
+    viewer_id: int | None = Depends(get_optional_user_id),
+) -> InvitationDetailOut:
+    """详情带参与者列表；携带有效 token 时额外返回 ``joined``。"""
+    item = square_service.get_invitation(invitation_id, viewer_id)
     if item is None:
         raise HTTPException(status_code=404, detail="invitation not found")
     return item

@@ -16,5 +16,22 @@
       <view class="row"><text class="label">发布者</text><text>#{{detail.publisher_id}}</text></view>
       <view class="desc">{{detail.description}}</view>
     </view>
+
+    <view class="card section">
+      <view class="section-title">已加入（{{participants.length}} 人，不含发布者）</view>
+      <view wx:if="{{participants.length === 0}}" class="empty">还没有人报名，快来当第一个吧</view>
+      <view wx:for="{{participants}}" wx:key="user_id" class="participant">
+        <text>用户 #{{item.user_id}}</text>
+        <text class="joined-at">{{item.joined_at}}</text>
+      </view>
+    </view>
+
+    <view class="actions">
+      <button wx:if="{{canJoin}}" class="primary" loading="{{actionLoading}}" disabled="{{actionLoading}}" bindtap="onJoin">加入邀约</button>
+      <button wx:if="{{canLeave}}" class="danger" loading="{{actionLoading}}" disabled="{{actionLoading}}" bindtap="onLeave">退出邀约</button>
+      <view wx:if="{{detail.status === 'finished'}}" class="tip">活动已结束，无法加入或退出</view>
+      <view wx:elif="{{detail.status === 'full' && !joined}}" class="tip">名额已满</view>
+      <view wx:elif="{{joined && detail.status !== 'finished'}}" class="tip">你已在该邀约中</view>
+    </view>
   </block>
 </view>
