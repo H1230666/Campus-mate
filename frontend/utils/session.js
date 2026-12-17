@@ -1,6 +1,6 @@
 const login = "/pages/login/login"
 const profile = "/pages/profile/index"
-const protectedPaths = [profile, "/pages/publish/index"]
+const protectedPaths = [profile, "/pages/publish/index", "/pages/register/index"]
 let pending = false
 let target = profile
 
