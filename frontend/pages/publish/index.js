@@ -1,3 +1,4 @@
+const session = require('../../utils/session')
 const api = require('../../utils/api')
 
 const MAX_DESCRIPTION = 500
@@ -53,7 +54,7 @@ function generateRequestId() {
   return `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
 }
 
-Page({
+Page(session.protect({
   data: {
     types: TYPES,
     quickTimes: QUICK_TIMES,
@@ -83,7 +84,7 @@ Page({
   onLoad(options) {
     const query = options || {}
     const now = new Date()
-    this.draftKey = `publish_draft_${wx.getStorageSync('userId') || 'guest'}`
+    this.draftKey = `publish_draft_${session.currentUserId()}`
     this.published = false
     this.setData({
       today: formatDate(now),
@@ -483,4 +484,4 @@ Page({
       savedAt: Date.now()
     })
   }
-})
+}))
