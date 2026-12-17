@@ -1,22 +1,32 @@
 const login = "/pages/login/login"
 const profile = "/pages/profile/index"
-const protectedPaths = [profile, "/pages/publish/index", "/pages/register/index"]
+const protectedPaths = [profile, "/pages/publish/index", "/pages/register/index", "/pages/drafts/index"]
 let pending = false
 let target = profile
 
 // Client checks expiry for UX only. The API verifies signature and account status.
-function currentToken() {
+function currentSession() {
   const token = wx.getStorageSync("token")
   try {
     const parts = token.split(".")
-    if (parts.length !== 3 || !parts[2]) return ""
+    if (parts.length !== 3 || !parts[2]) return null
     let base = parts[1].replace(/-/g, "+").replace(/_/g, "/")
     base += "=".repeat((4 - base.length % 4) % 4)
     const bytes = new Uint8Array(wx.base64ToArrayBuffer(base))
     const data = JSON.parse(String.fromCharCode.apply(null, bytes))
     return data.type === "user_id" && Number.isFinite(data.exp) &&
-      data.exp * 1000 > Date.now() && /^[1-9]\d*$/.test(data.sub) ? token : ""
-  } catch (_) { return "" }
+      data.exp * 1000 > Date.now() && /^[1-9]\d*$/.test(data.sub) ? {token, userId: String(data.sub)} : null
+  } catch (_) { return null }
+}
+
+function currentToken() {
+  const session = currentSession()
+  return session ? session.token : ""
+}
+
+function currentUserId() {
+  const session = currentSession()
+  return session ? session.userId : ""
 }
 
 function redirect(source, expired = true) {
@@ -62,4 +72,4 @@ function unauthorized(token) {
   if (token && token === wx.getStorageSync("token")) redirect()
 }
 
-module.exports = {protect, resume, currentToken, redirect, unauthorized}
+module.exports = {protect, resume, currentToken, currentUserId, redirect, unauthorized}

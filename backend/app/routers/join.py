@@ -1,8 +1,9 @@
 """报名加入邀约路由。"""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 
 from app.core.auth import get_current_user_id
+from app.core.exceptions import BusinessException, ErrorCode
 from app.repositories import invitation_repo
 from app.schemas.invitation import InvitationOut
 
@@ -17,7 +18,7 @@ def join_invitation(
     """报名成功返回更新后的邀约；邀约不存在返回 404，已满返回 400。"""
     invitation, error = invitation_repo.join_invitation(invitation_id, user_id)
     if invitation is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=error)
+        raise BusinessException(ErrorCode.NOT_FOUND, "邀约不存在")
     if error is not None:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
+        raise BusinessException(ErrorCode.BAD_REQUEST, error)
     return invitation
