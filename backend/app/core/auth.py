@@ -57,6 +57,22 @@ def _user_id_from_header(x_user_id: int | None) -> int | None:
     return x_user_id
 
 
+def _active_user_id(user_id: int) -> int | None:
+    """校验 token 对应的账号仍存在且启用。
+
+    评审 #103 指出：只验签不查账号状态时，停用或已删除账号的旧令牌仍能报名。
+    这里与 #109 / #111 的资料接口保持一致，停用账号按未登录处理。
+    """
+    from app.db.session import SessionLocal
+    from app.repositories import user_repo
+
+    with SessionLocal() as db:
+        user = user_repo.get_user_by_id(db, user_id)
+        if user is None or not user.is_active:
+            return None
+        return user.id
+
+
 def get_current_user_id(
     authorization: str | None = Header(default=None),
     x_user_id: int | None = Header(default=None, alias="X-User-Id"),
@@ -67,7 +83,10 @@ def get_current_user_id(
         user_id = _user_id_from_token(token)
         if user_id is None:
             raise _unauthorized("token 无效或已过期，请重新登录")
-        return user_id
+        active_id = _active_user_id(user_id)
+        if active_id is None:
+            raise _unauthorized("账号已停用或不存在，请重新登录")
+        return active_id
 
     if APP_ENV in _DEV_ENVS:
         user_id = _user_id_from_header(x_user_id)
@@ -89,7 +108,11 @@ def get_optional_user_id(
         return None
 
     if token is not None:
-        return _user_id_from_token(token)
+        user_id = _user_id_from_token(token)
+        if user_id is None:
+            return None
+        # 停用账号按匿名处理：公开读接口不报错，但不再带 joined 身份。
+        return _active_user_id(user_id)
 
     if APP_ENV in _DEV_ENVS:
         return _user_id_from_header(x_user_id)
