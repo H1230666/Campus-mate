@@ -9,7 +9,14 @@ Page({
     invitations: [], page: 0, pageSize: 10, total: 0, loading: false, hasMore: true,
     error: false, errorMessage: '', empty: false, invalidDate: false },
   onLoad() { this.sequence = 0; this.fetchList(true).finally(() => { this.loaded = true }) },
-  onShow() { if (this.loaded) this.fetchList(true) },
+  onShow() {
+    if (!this.loaded) return
+    if (this.returningFromDetail) {
+      this.returningFromDetail = false
+      return
+    }
+    return this.fetchList(true)
+  },
   onUnload() { this.disposed = true; this.sequence = (this.sequence || 0) + 1 },
   onPullDownRefresh() { this.fetchList(true).finally(() => wx.stopPullDownRefresh()) },
   onReachBottom() { if (this.data.hasMore && !this.data.loading && !this.data.error) this.fetchList(false) },
@@ -69,7 +76,11 @@ Page({
   },
   goDetail(e) {
     const id = Number(e.currentTarget.dataset.id)
-    if (Number.isInteger(id) && id > 0) wx.navigateTo({ url: `/pages/invitation/index?id=${id}` })
+    if (Number.isInteger(id) && id > 0 && id <= 2147483647) {
+      this.returningFromDetail = true
+      wx.navigateTo({ url: `/pages/invitation/index?id=${id}`,
+        fail: () => { this.returningFromDetail = false } })
+    }
   },
   goPublish() { wx.navigateTo({ url: '/pages/publish/index' }) }
 })

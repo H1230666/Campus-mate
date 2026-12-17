@@ -1,18 +1,17 @@
 # 广场与详情第二轮改造（Gyuuu333）
 
-基于PR #95的数据库分支 feat/b-61-mysql（207b0adf），新增广场只读SQLAlchemy仓储、
+基于PR #95的数据库分支 feat/b-61-mysql（6c6a124），新增广场只读SQLAlchemy仓储、
 签名游标分页、类型/状态/日期组合筛选、详情已结束/取消展示、查询参数上限与异常UI。
 复用数据库层属于队友原有成果，本次不重复认领。
 
 实际任务：#65 #66 #67 #68 #82 #83 #84 #85。
 
-## 验证
+## 本地验证
 
-当前依赖分支本地完整后端106 passed，app行覆盖率89.25%；前端交互20 passed（拆为详情7项、列表13项，square.test.cjs统一运行）。
-此前包含队友其他后端功能的本地整合版本为137 passed / 93.01%，两者基线不同，
-本PR采用106项这个结果。已通过微信工具离线WXML/WXSS及JS检查；
-已保留用户模拟器的类型与日期筛选截图。原PR108的f07cdf24已通过普通CI与MySQL8验收；
-拆分后的各PR须重新运行CI，旧成功结果不能代替新SHA的结果。
+- 在 backend 目录运行 python -m pytest -q。默认强制使用内存 SQLite，避免继承开发库配置。
+- 在仓库根目录运行 node frontend/tests/square.test.cjs，覆盖详情和请求配置 9 项、列表交互 16 项。
+- 在 backend 目录运行 python tools/verify_square_database.py，使用独立的 SQLite 文件验证跨进程读取、翻页和组合筛选。
+- 微信模拟器另验多页列表返回、断网后重试和已结束详情。Node 测试不覆盖真机渲染。
 
 ## 接口
 
@@ -33,15 +32,11 @@ GET /api/invitations：兼容page/page_size，支持pageSize别名并限制最�
 python tools/verify_square_database.py --mysql --output verification-mysql.json
 脚本只清理本轮带唯一标记的验收数据，使用独立测试库。
 
-## AI辅助
+## CI 与合并顺序
 
-本次查询、UI与测试由AI辅助生成并本地验证。提交人应理解、改造、复测，
-在个人说明中如实描述承担范围；上传不代表评审、CI、合并或MySQL验收已经完成。
+工作流统一放在 .github/workflows/。ci.yml 的 pull_request 事件不限定目标分支，
+以便 #114、#115、#116 等以上游功能分支为目标的 PR 也能执行检查。
+MySQL 工作流按文件路径触发，结果以相应版本的 Actions 记录为准。
+按查询、详情、广场 UI、CI 的顺序集成，进入 main 后核对关联任务。
 
-## 原版本验证证据与拆分后的待验收
-
-- 原PR108普通CI：https://github.com/H1230666/Campus-mate/actions/runs/49977513999
-- 原PR108 MySQL8：https://github.com/H1230666/Campus-mate/actions/runs/49977779159
-- 新PR CI执行20项前端交互测试；pull_request事件覆盖依赖分支。
-- 拆分后按查询→详情→广场UI→CI顺序评审与合并，最终进入main再检查Issue关闭。
-- 本次改动不代表新PR已上传、CI通过、被评审或合并。
+本轮查询、页面、测试和文档使用 AI 辅助实现与验证。

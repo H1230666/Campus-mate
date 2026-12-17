@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { page, result, reader } = require('./square-harness.cjs')
+const { page, result, reader, tick } = require('./square-harness.cjs')
 
 test('a new type filter wins when an older request finishes last', async () => {
   const { view, requests } = page('../pages/square/index.js')
@@ -114,4 +114,45 @@ test('initial network failure exposes a retry and stops loading', async () => {
 test('malformed list responses are rejected with a recoverable error', async () => {
   const r = reader({ statusCode: 200, data: { list: null } })
   await assert.rejects(r.api.getList({}), e => e.statusCode === 502)
+})
+
+test('returning from detail preserves loaded pages and cursor', async () => {
+  const { view, requests, navigation } = page('../pages/square/index.js')
+  const first = view.fetchList(true); requests[0].resolve(result([1], 'cursor-1')); await first
+  const next = view.fetchList(false); requests[1].resolve(result([2], 'cursor-2')); await next
+  view.loaded = true
+  view.goDetail({ currentTarget: { dataset: { id: 2 } } })
+  assert.equal(navigation[0], '/pages/invitation/index?id=2')
+  view.onShow()
+  assert.equal(requests.length, 2)
+  assert.equal(view.data.page, 2)
+  assert.equal(view.nextCursor, 'cursor-2')
+  assert.deepEqual(Array.from(view.data.invitations, x => x.id), [1, 2])
+  const more = view.fetchList(false)
+  assert.equal(requests[2].params.cursor, 'cursor-2')
+  requests[2].resolve(result([3])); await more
+})
+
+test('pull-to-refresh still reloads the first page after detail return', async () => {
+  const { view, requests } = page('../pages/square/index.js')
+  const first = view.fetchList(true); requests[0].resolve(result([1], 'cursor')); await first
+  view.loaded = true
+  view.goDetail({ currentTarget: { dataset: { id: 1 } } }); view.onShow()
+  view.onPullDownRefresh()
+  assert.equal(requests[1].params.page, 1)
+  assert.equal(requests[1].params.cursor, undefined)
+  requests[1].resolve(result([2])); await tick()
+  assert.deepEqual(Array.from(view.data.invitations, x => x.id), [2])
+})
+
+test('returning from publishing keeps automatic refresh', async () => {
+  const { view, requests, navigation } = page('../pages/square/index.js')
+  const first = view.fetchList(true); requests[0].resolve(result([1])); await first
+  view.loaded = true
+  view.goPublish()
+  assert.equal(navigation[0], '/pages/publish/index')
+  const refresh = view.onShow()
+  assert.equal(requests.length, 2); assert.equal(requests[1].params.page, 1)
+  requests[1].resolve(result([2])); await refresh
+  assert.equal(view.data.invitations[0].id, 2)
 })
