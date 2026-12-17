@@ -165,7 +165,7 @@ Campus-mate/
 | --- | --- | --- | --- | --- |
 | ADR-001 | 后端框架 | FastAPI | 自带 OpenAPI、类型友好、起步成本低 | v1.0 若需复杂权限体系再评估 |
 | ADR-002 | 入参校验 | Pydantic v2 | 与 FastAPI 同源，模型即文档 | — |
-| ADR-003 | 数据存储 | 内存仓储先行 → MySQL | 2 天内免部署；接口隔离保证可替换 | Alpha 结束 / 数据需持久化时 |
+| ADR-003 | 数据存储 | MySQL 8 + SQLAlchemy（v0.2 已落地，SQLite 兼容） | 接口隔离保证可替换；重启不丢数据 | 数据量增长时再评估分库/缓存 |
 | ADR-004 | 前端形态 | 微信小程序原生 | 无构建链、评审可直接读代码 | 需要多端复用时考虑 uni-app |
 | ADR-005 | 身份传递 | `X-User-Id` 过渡 → Bearer Token | 登录模块（#2）未合入，先解耦联调 | #2 合入时立即替换 |
 | ADR-006 | 错误响应 | 统一 `{code, msg, data}` 包装 + 集中错误码 | 业务/校验/HTTP/兜底四类处理器集中在 `app/core` | 细分业务错误码随业务补齐 |
@@ -257,17 +257,21 @@ erDiagram
         int max_count "人数上限"
         string status "招募中/已满"
         string description "补充说明"
+        string client_request_id UK "客户端幂等键"
         datetime created_at "创建时间"
+        datetime updated_at "更新时间"
     }
 
     DRAFT {
-        int publisher_id PK "草稿归属人"
+        int id PK "草稿ID"
+        int publisher_id FK "草稿归属人"
         string title "标题"
         string type "类型"
         string location "地点"
         datetime start_time "时间"
         int max_count "人数上限"
         string description "备注"
+        datetime created_at "创建时间"
         datetime updated_at "最近保存时间"
     }
 ```
@@ -307,10 +311,10 @@ stateDiagram-v2
 
 ### 5.4 草稿规则
 
-1. 每个用户同时**只保留一份**草稿（`_DRAFTS` 以 `publisher_id` 为键）。
+1. 用户可以有多份草稿（v0.2 起）；「当前草稿」为最近更新的一份，兼容 Alpha 的单草稿接口。
 2. 保存采用**增量合并**：本次未提交的字段保留上次值，显式传空字符串可清空。
-3. 草稿不进入广场、不可被其他用户读取。
-4. 发布成功后自动清除该用户草稿（由 #6 的 `publish_service.publish()` 调用 `clear_draft()` 实现），避免“已发布仍提示继续编辑”。
+3. 草稿不进入广场、不可被其他用户读取；删除草稿校验归属。
+4. 发布成功后只删除本次使用的草稿（`draft_id`），避免误删其他草稿；超过 14 天未更新的草稿自动清理（#23）。
 
 ---
 
@@ -438,7 +442,12 @@ sequenceDiagram
 | GET | `/api/invitations/draft` | 读取当前草稿 | B | #6 | ✅ 已实现 |
 | PUT | `/api/invitations/draft` | 保存当前草稿（增量） | B | #6 | ✅ 已实现 |
 | DELETE | `/api/invitations/draft` | 丢弃当前草稿 | B | #6 | ✅ 已实现 |
-| POST | `/api/invitations/{id}/join` | 报名（校验人数上限） | D | #11 | 规划中 |
+| GET | `/api/invitations/drafts` | 我的草稿列表 | B | #23 | ✅ 已实现 |
+| POST | `/api/invitations/drafts` | 新建草稿 | B | #23 | ✅ 已实现 |
+| GET | `/api/invitations/drafts/{id}` | 草稿详情 | B | #23 | ✅ 已实现 |
+| PUT | `/api/invitations/drafts/{id}` | 更新指定草稿 | B | #23 | ✅ 已实现 |
+| DELETE | `/api/invitations/drafts/{id}` | 删除指定草稿 | B | #23 | ✅ 已实现 |
+| POST | `/api/invitations/{id}/join` | 报名（校验人数上限） | D | #38 | ✅ 已实现 |
 | PATCH | `/api/invitations/{id}/status` | 状态流转 | D | #11 | 规划中 |
 | GET | `/health` | 健康检查 | C | #20 | ✅ 已实现 |
 
@@ -590,13 +599,68 @@ flowchart LR
 
 | 风险 | 影响 | 应对 |
 | --- | --- | --- |
-| 内存存储重启丢数据 | 演示数据重置 | 答辩脚本内置种子数据；v1.0 换 MySQL |
+| 内存存储重启丢数据 | 演示数据重置 | v0.2 已切 MySQL（SQLite 兼容），见第 13 节 |
 | 登录（#2）延期 | 发布接口无真实身份 | `X-User-Id` 过渡；接口签名不变，替换实现即可 |
 | 4 人并行改同一文件 | 合并冲突 | 按层拆文件；B 的发布/草稿独立 router/service |
-| 前端无自动化测试 | 回归靠手点 | 关键路径手工清单 + 后端契约测试兜底 |
+| 前端自动化测试仍不完整 | 真机验收与 CI 接入待补 | 已有 2 条 Node 页面逻辑测试（连续保存 / 发布后定时回写）；关键路径手工清单 + 后端契约测试兜底 |
 | 时间紧导致文档滞后 | 考核 A2 失分 | 文档与代码同 PR 提交，评审时同步校对 |
 
 **v1.0 演进**：MySQL + SQLAlchemy、JWT 登录、报名/退出与状态机、私聊、智能匹配、Web 端（uni-app 评估）。
+
+## 13. v0.2 持久化与发布模块加固（增量）
+
+> 本节记录 v0.2.0-beta / v1.0.0 的增量设计，Issue #21–#24、#36–#40。
+
+### 13.1 数据访问层
+
+```text
+backend/
+├── app/db/
+│   ├── base.py        # declarative Base
+│   ├── session.py     # DATABASE_URL -> Engine / SessionLocal / init_db
+│   └── seed.py        # 8 条演示邀约（空库时写入）
+├── app/models/
+│   └── invitation.py  # Invitation / Draft ORM
+├── app/repositories/
+│   └── invitation_repo.py  # 邀约、草稿全部 SQL 操作
+└── sql/schema.sql     # MySQL 8 建库建表脚本
+```
+
+| 配置 | 说明 |
+| --- | --- |
+| `DATABASE_URL=mysql+pymysql://...` | 生产 / 答辩环境，MySQL 8 + utf8mb4 |
+| `DATABASE_URL=sqlite:///./campus_mate.db` | 本地默认，零配置 |
+| `DATABASE_URL=sqlite://` | 单元测试内存库（`tests/conftest.py`） |
+
+### 13.2 关键改造
+
+| Issue | 改造点 |
+| --- | --- |
+| #21 | 邀约、草稿落库；服务重启不丢数据；删除进程内 `_INVITATIONS` / `_DRAFTS` |
+| #22 | `client_request_id` 唯一约束 + 前端提交防抖；非法时间、人数前后端双重拦截 |
+| #23 | 草稿列表 / 新建 / 指定更新 / 删除；14 天过期清理；前端「草稿箱」页 |
+| #24 | 标题、地点、描述长度与控制字符校验；统一 40001 业务错误码 |
+| #38 | 文本入库前 HTML 转义，脚本类输入不执行 |
+| #39 | 校验失败自动滚动 + 高亮；快捷时间选择 |
+| #37 / #40 | 发布后不再回写本地草稿；发布/草稿 CRUD、幂等、XSS、过期清理回归 |
+
+### 13.3 一致性与安全
+
+- **幂等**：`(publisher_id, client_request_id)` 唯一索引，重复提交返回已存在邀约，不产生第二条记录。
+- **并发报名**：MySQL 下 `SELECT ... FOR UPDATE` 锁行，避免并发超员；SQLite 忽略行锁，以逻辑校验兜底。
+- **越权**：草稿查询/更新/删除均带 `publisher_id` 条件，非本人统一 404，不泄露草稿是否存在。
+- **XSS**：`app/services/sanitize.py` 去控制字符 + `html.escape`，入库内容不包含可执行标签。
+- **错误码**：Pydantic 校验 → 40001；业务异常 → `BusinessException` 统一 `{code,msg,data}`。
+
+### 13.4 测试
+
+- 内存 SQLite + 每用例 `reset_store()`，CI 不依赖 MySQL。
+- 新增用例覆盖：重启后数据可查、幂等键、XSS 转义、控制字符、人数严格类型、草稿列表/删除/越权/过期清理、从草稿发布、用户模块 token 与资料编辑回归。
+- 草稿详情与更新接口同样触发过期清理，无法绕过列表接口“复活”过期草稿。
+- 幂等重放（同一 `client_request_id`）不再清理首次发布后新建的草稿；只有首次创建才清理与本次发布关联的草稿。
+- 测试环境强制覆盖为内存 SQLite，`reset_store()` 对非内存库直接拒绝；已用外部 SQLite 文件库验证 pytest 运行后数据保持不变。
+- 前端交互：`frontend/tests/publish-draft.test.cjs` 用 Node 模拟延迟响应与定时器，覆盖“连续保存只发一次 POST”和“发布后定时器不再写回本地草稿”两个回归场景。
+- 当前测试规模：`backend/tests` 97 条 + 前端交互 2 条，`ruff` 全过，CI 两个 job 全绿。
 
 ---
 
