@@ -12,6 +12,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import ErrorCode
 from app.db.seed import seed_demo_data
 from app.db.session import SessionLocal, engine
 from app.models.invitation import Draft, Invitation, utcnow
@@ -23,6 +24,7 @@ from app.schemas.invitation import (
     InvitationStatus,
     InvitationType,
 )
+from app.services.invitation_state import status_for_count
 
 DRAFT_EXPIRE_DAYS = 14
 
@@ -202,20 +204,36 @@ def create_invitation(
 
 def join_invitation(
     invitation_id: int, user_id: int
-) -> tuple[InvitationOut | None, str | None]:
-    """报名加入邀约；返回 ``(邀约, 错误消息)``。"""
+) -> tuple[InvitationOut | None, ErrorCode | None]:
+    """报名加入邀约；返回 ``(邀约, 错误码)``。
+
+    并发安全依赖 ``SELECT ... FOR UPDATE`` 行锁（MySQL/InnoDB 下生效）：
+    同一邀约的报名请求在同一事务内串行执行，人数与状态一起更新，
+    从根上避免“多人同时读到最后一名额”导致的超员（issue #69 / #86）。
+    Single SQLite（测试）会退化为整库写锁，语义一致。
+    """
     with _session() as db:
         row = db.scalar(
             select(Invitation).where(Invitation.id == invitation_id).with_for_update()
         )
         if row is None:
-            return None, "invitation not found"
-        if row.status == InvitationStatus.FULL.value or row.current_count >= row.max_count:
-            return _to_out(row), "名额已满"
+            return None, ErrorCode.INVITATION_NOT_FOUND
+
+        # 发布者已计入 current_count（发布即为 1 人），不能重复加入
+        if row.publisher_id == user_id:
+            return _to_out(row), ErrorCode.ALREADY_JOINED
+
+        current_status = InvitationStatus(row.status)
+        if current_status == InvitationStatus.FINISHED:
+            return _to_out(row), ErrorCode.INVITATION_FINISHED
+        if (
+            current_status == InvitationStatus.FULL
+            or row.current_count >= row.max_count
+        ):
+            return _to_out(row), ErrorCode.INVITATION_FULL
 
         row.current_count += 1
-        if row.current_count >= row.max_count:
-            row.status = InvitationStatus.FULL.value
+        row.status = status_for_count(row.current_count, row.max_count).value
         row.updated_at = utcnow()
         db.flush()
         return _to_out(row), None

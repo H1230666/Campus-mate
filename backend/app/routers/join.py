@@ -1,10 +1,10 @@
 """报名加入邀约路由。"""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 
 from app.core.auth import get_current_user_id
-from app.repositories import invitation_repo
 from app.schemas.invitation import InvitationOut
+from app.services import join_service
 
 router = APIRouter(prefix="/api/invitations", tags=["join"])
 
@@ -14,10 +14,8 @@ def join_invitation(
     invitation_id: int,
     user_id: int = Depends(get_current_user_id),
 ) -> InvitationOut:
-    """报名成功返回更新后的邀约；邀约不存在返回 404，已满返回 400。"""
-    invitation, error = invitation_repo.join_invitation(invitation_id, user_id)
-    if invitation is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=error)
-    if error is not None:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
-    return invitation
+    """报名成功返回更新后的邀约。
+
+    错误码：42001 邀约不存在、42002 名额已满、42003 重复加入、42006 已结束。
+    """
+    return join_service.join(invitation_id, user_id)
