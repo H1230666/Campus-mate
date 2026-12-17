@@ -1,6 +1,5 @@
 const api = require('../../utils/api')
 
-const DRAFT_KEY = 'publish_draft'
 const MAX_DESCRIPTION = 500
 const MIN_MAX_COUNT = 2
 const MAX_MAX_COUNT = 20
@@ -13,6 +12,14 @@ const TYPES = [
   { key: 'travel', label: '出行' },
   { key: 'other', label: '其他' }
 ]
+
+const QUICK_TIMES = [
+  { key: 'today-19', label: '今天 19:00', day: 0, time: '19:00' },
+  { key: 'tomorrow-12', label: '明天 12:00', day: 1, time: '12:00' },
+  { key: 'tomorrow-19', label: '明天 19:00', day: 1, time: '19:00' }
+]
+
+const FIELD_ORDER = ['title', 'type', 'location', 'date', 'time', 'maxCount', 'description']
 
 function pad(value) {
   return value < 10 ? `0${value}` : `${value}`
@@ -42,11 +49,17 @@ function splitDateTime(value) {
   }
 }
 
+function generateRequestId() {
+  return `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+}
+
 Page({
   data: {
     types: TYPES,
+    quickTimes: QUICK_TIMES,
     typeIndex: -1,
     typeLabel: '',
+    draftId: null,
     form: {
       title: '',
       type: '',
@@ -57,34 +70,63 @@ Page({
       description: ''
     },
     errors: {},
+    focusField: '',
     canSubmit: false,
     submitting: false,
+    savingDraft: false,
     today: '',
     maxDate: '',
     descriptionLength: 0,
     draftTip: ''
   },
 
-  onLoad() {
+  onLoad(options) {
+    const query = options || {}
     const now = new Date()
+    this.draftKey = `publish_draft_${wx.getStorageSync('userId') || 'guest'}`
+    this.published = false
     this.setData({
       today: formatDate(now),
       maxDate: formatDate(addDays(now, 30))
     })
+
+    const draftId = Number(query.draftId)
+    if (Number.isInteger(draftId) && draftId > 0) {
+      this.setData({ draftId })
+      this.loadDraftById(draftId)
+      return
+    }
     this.restoreDraft()
   },
 
   onUnload() {
-    this.persistLocalDraft()
+    clearTimeout(this.saveTimer)
+    this.saveTimer = null
+    // 发布成功后不再把已提交内容写回本地草稿，避免下次进入又“复活”
+    if (!this.published) {
+      this.persistLocalDraft()
+    }
   },
 
   restoreDraft() {
-    const local = wx.getStorageSync(DRAFT_KEY)
+    const local = wx.getStorageSync(this.draftKey)
     if (local && local.form) {
-      this.applyForm(local.form, '已恢复上次未提交的本地草稿')
+      this.applyForm(local.form, '已恢复上次未提交的本地草稿', local.draftId || null)
       return
     }
     this.loadServerDraft()
+  },
+
+  loadDraftById(draftId) {
+    api
+      .requestAsUser(`/api/invitations/drafts/${draftId}`)
+      .then((draft) => {
+        if (!draft) return
+        this.applyForm(this.toForm(draft), '已打开草稿箱中的草稿', draft.id)
+      })
+      .catch(() => {
+        this.setData({ draftTip: '草稿不存在或已被清理' })
+      })
   },
 
   loadServerDraft() {
@@ -92,29 +134,31 @@ Page({
       .requestAsUser('/api/invitations/draft')
       .then((draft) => {
         if (!draft) return
-        const time = splitDateTime(draft.start_time)
-        this.applyForm(
-          {
-            title: draft.title || '',
-            type: draft.type || '',
-            location: draft.location || '',
-            date: time.date,
-            time: time.time || '19:00',
-            maxCount: draft.max_count || 4,
-            description: draft.description || ''
-          },
-          '已恢复服务端草稿'
-        )
+        this.applyForm(this.toForm(draft), '已恢复服务端草稿', draft.id)
       })
       .catch(() => {})
   },
 
-  applyForm(form, tip) {
+  toForm(draft) {
+    const time = splitDateTime(draft.start_time)
+    return {
+      title: draft.title || '',
+      type: draft.type || '',
+      location: draft.location || '',
+      date: time.date,
+      time: time.time || '19:00',
+      maxCount: draft.max_count || 4,
+      description: draft.description || ''
+    }
+  },
+
+  applyForm(form, tip, draftId) {
     const typeIndex = TYPES.findIndex((item) => item.key === form.type)
     const merged = Object.assign({}, this.data.form, form)
     this.setData(
       {
         form: merged,
+        draftId: draftId || this.data.draftId,
         typeIndex,
         typeLabel: typeIndex >= 0 ? TYPES[typeIndex].label : '',
         descriptionLength: (merged.description || '').length,
@@ -128,6 +172,8 @@ Page({
     const patch = {}
     patch[`form.${field}`] = value
     patch[`errors.${field}`] = ''
+    patch.focusField = ''
+    this.pendingRequestId = null
     this.setData(patch, () => {
       this.refreshCanSubmit()
       this.scheduleLocalSave()
@@ -144,10 +190,12 @@ Page({
 
   onDescriptionInput(event) {
     const value = event.detail.value
+    this.pendingRequestId = null
     this.setData(
       {
         'form.description': value,
         'errors.description': '',
+        focusField: '',
         descriptionLength: value.length
       },
       () => {
@@ -161,12 +209,14 @@ Page({
     const index = Number(event.detail.value)
     const type = TYPES[index]
     if (!type) return
+    this.pendingRequestId = null
     this.setData(
       {
         typeIndex: index,
         typeLabel: type.label,
         'form.type': type.key,
-        'errors.type': ''
+        'errors.type': '',
+        focusField: ''
       },
       () => {
         this.refreshCanSubmit()
@@ -181,6 +231,25 @@ Page({
 
   onTimeChange(event) {
     this.updateField('time', event.detail.value)
+  },
+
+  onQuickTime(event) {
+    const { day, time } = event.currentTarget.dataset
+    const date = formatDate(addDays(new Date(), Number(day)))
+    this.pendingRequestId = null
+    this.setData(
+      {
+        'form.date': date,
+        'form.time': time,
+        'errors.date': '',
+        'errors.time': '',
+        focusField: ''
+      },
+      () => {
+        this.refreshCanSubmit()
+        this.scheduleLocalSave()
+      }
+    )
   },
 
   changeCount(event) {
@@ -198,7 +267,8 @@ Page({
         form.location.trim() &&
         form.date &&
         form.time &&
-        !this.data.submitting
+        !this.data.submitting &&
+        !this.data.savingDraft
     )
     this.setData({ canSubmit })
   },
@@ -245,11 +315,28 @@ Page({
     }
 
     this.setData({ errors })
-    return Object.keys(errors).length === 0
+    if (Object.keys(errors).length > 0) {
+      this.focusFirstError(errors)
+      return false
+    }
+    return true
+  },
+
+  focusFirstError(errors) {
+    const field = FIELD_ORDER.find((key) => errors[key])
+    if (!field) return
+    // 日期与时间共用一个“开始时间”区块
+    const anchor = field === 'date' || field === 'time' ? 'time' : field
+    this.setData({ focusField: field })
+    wx.pageScrollTo({
+      selector: `#field-${anchor}`,
+      duration: 200,
+      fail: () => {}
+    })
   },
 
   onSubmit() {
-    if (this.data.submitting) return
+    if (this.data.submitting || this.data.savingDraft) return
     if (!this.validate()) {
       const firstError = Object.values(this.data.errors)[0]
       wx.showToast({ title: firstError || '请检查表单填写', icon: 'none' })
@@ -262,6 +349,9 @@ Page({
       wx.showToast({ title: '请选择有效的开始时间', icon: 'none' })
       return
     }
+    // 同一次填写复用同一个幂等键：网络重试不会重复创建；改字段后会重新生成
+    const requestId = this.pendingRequestId || generateRequestId()
+    this.pendingRequestId = requestId
     this.setData({ submitting: true, draftTip: '' }, () => this.refreshCanSubmit())
 
     api
@@ -273,12 +363,18 @@ Page({
           location: form.location.trim(),
           start_time: start.toISOString(),
           max_count: form.maxCount,
-          description: form.description.trim() || null
+          description: form.description.trim() || null,
+          draft_id: this.data.draftId || null,
+          client_request_id: requestId
         },
         { method: 'POST' }
       )
       .then(() => {
-        wx.removeStorageSync(DRAFT_KEY)
+        this.published = true
+        this.pendingRequestId = null
+        clearTimeout(this.saveTimer)
+        this.saveTimer = null
+        wx.removeStorageSync(this.draftKey)
         wx.showToast({ title: '发布成功', icon: 'success' })
         setTimeout(() => {
           wx.navigateBack({
@@ -294,6 +390,7 @@ Page({
 
   handleSubmitError(res) {
     if (res && res.statusCode === 401) {
+      this.pendingRequestId = null
       wx.showToast({ title: '请先登录后再发布', icon: 'none' })
       return
     }
@@ -307,23 +404,32 @@ Page({
         }
       })
       this.setData({ errors })
+      this.focusFirstError(errors)
       wx.showToast({ title: '请检查表单填写', icon: 'none' })
+      return
+    }
+    if (res && res.data && res.data.code === 40001) {
+      wx.showToast({ title: res.data.msg || '参数不合法', icon: 'none' })
       return
     }
     wx.showToast({ title: '发布失败，请稍后重试', icon: 'none' })
   },
 
   onSaveDraft() {
-    if (this.data.submitting) return
+    if (this.data.submitting || this.data.savingDraft) return
     this.persistLocalDraft()
 
     const form = this.data.form
     const start = this.composeStartTime()
-    this.setData({ draftTip: '正在保存…' })
+    const draftId = this.data.draftId
+    const path = draftId ? `/api/invitations/drafts/${draftId}` : '/api/invitations/drafts'
+    const method = draftId ? 'PUT' : 'POST'
+    // 立即置位，第一次 POST 返回前再次点击不会重复创建草稿
+    this.setData({ savingDraft: true, draftTip: '正在保存…' }, () => this.refreshCanSubmit())
 
     api
       .requestAsUser(
-        '/api/invitations/draft',
+        path,
         {
           title: form.title.trim(),
           type: form.type || null,
@@ -332,26 +438,49 @@ Page({
           max_count: form.maxCount,
           description: form.description.trim() || null
         },
-        { method: 'PUT' }
+        { method }
       )
-      .then(() => this.setData({ draftTip: '草稿已保存，下次进入会自动恢复' }))
+      .then((draft) => {
+        this.setData({
+          draftId: draft.id,
+          draftTip: '草稿已保存，可在「草稿箱」继续编辑'
+        })
+        this.persistLocalDraft()
+      })
       .catch((res) => {
+        if (res && res.statusCode === 404) {
+          // 草稿已被清理或删除：下次保存自动新建一份
+          this.setData({ draftId: null })
+        }
         const tip =
           res && res.statusCode === 401
             ? '请先登录后再保存到服务端'
             : '已保存到本地，服务端暂不可用'
         this.setData({ draftTip: tip })
       })
+      .finally(() => {
+        this.setData({ savingDraft: false }, () => this.refreshCanSubmit())
+      })
+  },
+
+  goDrafts() {
+    wx.navigateTo({ url: '/pages/drafts/index' })
   },
 
   scheduleLocalSave() {
+    if (this.published) return
     clearTimeout(this.saveTimer)
     this.saveTimer = setTimeout(() => this.persistLocalDraft(), 600)
   },
 
   persistLocalDraft() {
+    if (this.published) return
     const form = this.data.form
     if (!form.title && !form.location && !form.description) return
-    wx.setStorageSync(DRAFT_KEY, { form, savedAt: Date.now() })
+    wx.setStorageSync(this.draftKey, {
+      form,
+      draftId: this.data.draftId,
+      savedAt: Date.now()
+    })
   }
 })
