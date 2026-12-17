@@ -1,8 +1,5 @@
 const app = getApp()
-
-function toast(title) {
-  wx.showToast({ title, icon: 'none', duration: 2000 })
-}
+const { showToast } = require('./toast')
 
 /**
  * 统一登录头（issue #70 / 评审 #103）：
@@ -57,7 +54,7 @@ function request(path, data, options) {
  */
 function requestAsUser(path, data, options) {
   if (!hasLogin()) {
-    toast('请先登录后再操作')
+    showToast('请先登录后再操作')
     return Promise.reject({
       statusCode: 401,
       data: { code: 40101, msg: '未登录，请先登录' }

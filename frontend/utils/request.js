@@ -1,4 +1,6 @@
 // frontend/utils/request.js
+const { showToast } = require("./toast");
+
 const baseUrl = "http://127.0.0.1:8000"; // 后端接口地址，上线改成真实地址
 
 // 业务错误码 → 兜底中文提示（后端返回 msg 时以 msg 为准）
@@ -19,14 +21,6 @@ const CODE_HINTS = {
   50001: "服务器开小差了，请稍后再试"
 };
 
-const showToast = (msg) => {
-  wx.showToast({
-    title: msg,
-    icon: "none",
-    duration: 2000
-  });
-};
-
 /**
  * 统一解析错误提示：优先使用后端 msg，其次按业务码兜底。
  */
@@ -42,10 +36,13 @@ const request = (options) => {
       url: baseUrl + options.url,
       method: options.method || "GET",
       data: options.data || {},
-      header: {
-        "content-type": "application/json",
-        "Authorization": wx.getStorageSync("token") || ""
-      },
+      header: Object.assign(
+        {
+          "content-type": "application/json",
+          "Authorization": wx.getStorageSync("token") || ""
+        },
+        options.header || {}
+      ),
       success: (res) => {
         const body = res.data || {};
         if (res.statusCode >= 200 && res.statusCode < 300) {
@@ -84,4 +81,4 @@ const request = (options) => {
   });
 };
 
-export default request;
+module.exports = request;
