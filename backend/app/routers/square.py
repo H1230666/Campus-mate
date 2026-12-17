@@ -4,6 +4,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
+from app.core.exceptions import BusinessException, ErrorCode
 from app.schemas.invitation import InvitationOut, InvitationStatus, InvitationType
 from app.schemas.square import SquarePage
 from app.services import square_service
@@ -63,5 +64,5 @@ def list_invitations(
 def get_invitation(invitation_id: int) -> InvitationOut:
     item = square_service.get_invitation(invitation_id)
     if item is None:
-        raise HTTPException(status_code=404, detail="invitation not found")
+        raise BusinessException(ErrorCode.NOT_FOUND, "邀约不存在")
     return item

@@ -33,7 +33,7 @@ def test_http_exception_returns_unified_body():
     assert resp.status_code == 404
     body = resp.json()
     assert body["code"] == 404
-    assert body["msg"] == "invitation not found"
+    assert body["msg"] == "邀约不存在"
     assert body["data"] is None
 
 
