@@ -1,3 +1,4 @@
+const session = require('../../utils/session')
 const api = require('../../utils/api')
 
 const DRAFT_KEY = 'publish_draft'
@@ -42,7 +43,7 @@ function splitDateTime(value) {
   }
 }
 
-Page({
+Page(session.protect({
   data: {
     types: TYPES,
     typeIndex: -1,
@@ -354,4 +355,4 @@ Page({
     if (!form.title && !form.location && !form.description) return
     wx.setStorageSync(DRAFT_KEY, { form, savedAt: Date.now() })
   }
-})
+}))
