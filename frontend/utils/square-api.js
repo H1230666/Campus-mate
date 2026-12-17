@@ -1,9 +1,14 @@
 // 广场只读接口，独立处理超时与响应契约，不改动其他成员的登录/发布请求。
-const app = getApp()
 function read(path, data) {
   return new Promise((resolve, reject) => {
+    const app = getApp()
+    const baseUrl = app && app.globalData && app.globalData.apiBaseUrl
+    if (typeof baseUrl !== 'string' || !baseUrl.trim()) {
+      reject({ statusCode: 0, message: '服务尚未准备好，请稍后重试' })
+      return
+    }
     wx.request({
-      url: app.globalData.apiBaseUrl + path, data: data || {}, method: 'GET', timeout: 10000,
+      url: baseUrl.trim().replace(/\/+$/, '') + path, data: data || {}, method: 'GET', timeout: 10000,
       success(res) {
         if (res.statusCode >= 200 && res.statusCode < 300) resolve(res.data)
         else reject({ statusCode: res.statusCode, message: (res.data || {}).msg || '服务暂时不可用，请稍后重试' })

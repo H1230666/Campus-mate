@@ -37,9 +37,9 @@ function result(ids, cursor = null) {
 }
 const tick = () => new Promise(resolve => setImmediate(resolve))
 
-function reader(response, failure) {
+function reader(response, failure, getApp = () => ({ globalData: { apiBaseUrl: 'http://localhost:8000' } })) {
   let captured
-  const sandbox = { getApp: () => ({ globalData: { apiBaseUrl: 'http://localhost:8000' } }),
+  const sandbox = { getApp,
     wx: { request(opts) { captured = opts; failure ? opts.fail(failure) : opts.success(response) } },
     module: { exports: {} }, Promise }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../utils/square-api.js'), 'utf8'), sandbox)
