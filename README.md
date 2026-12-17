@@ -30,7 +30,7 @@
 | 前端 | 微信小程序原生（WXML / WXSS / JS），目录 `frontend/` |
 | 后端 | Python 3.12 + FastAPI + Pydantic v2，目录 `backend/` |
 | 认证 | JWT（python-jose，HS256） |
-| 数据 | SQLAlchemy ORM（当前为内存模拟，后续切 MySQL） |
+| 数据 | SQLAlchemy 2.0 ORM：MySQL 8（生产/答辩）/ SQLite（本地、CI） |
 | 质量 | pytest + ruff + GitHub Actions |
 
 ## 📂 目录结构
@@ -38,12 +38,15 @@
 ```
 backend/
 ├── app/
-│   ├── main.py            # FastAPI 入口
+│   ├── main.py            # FastAPI 入口（启动建表 + 种子数据 + 过期草稿清理）
+│   ├── db/                # Engine / Session / 种子数据
+│   ├── models/            # SQLAlchemy ORM 模型
 │   ├── routers/           # 路由层
 │   ├── schemas/           # Pydantic 模型
 │   ├── services/          # 业务逻辑
 │   ├── repositories/      # 数据访问
-│   └── core/              # 鉴权、配置等基础设施
+│   └── core/              # 鉴权、异常等基础设施
+├── sql/schema.sql         # MySQL 建库建表脚本
 ├── tests/                 # 单元测试
 ├── requirements.txt
 └── pyproject.toml         # ruff / pytest 配置
@@ -54,15 +57,22 @@ docs/                      # 需求、会议记录、分支保护说明
 ## 🚀 快速开始
 
 ### 环境要求
-- Python >= 3.10（CI 使用 3.12）
+- Python >= 3.12（CI 使用 3.12，代码使用 `datetime.UTC`）
 - Node.js >= 20（小程序 JS 语法检查，可选）
+- MySQL 8.0（可选；不装则默认 SQLite）
 
 ### 后端启动
 
 ```bash
 git clone https://github.com/H1230666/Campus-mate.git
-cd Campus-mate/backend
+cd Campus-mate
 
+# 1. 准备环境变量（AUTH_SECRET 必填；DATABASE_URL 默认 MySQL，可切 SQLite）
+cp .env.example .env
+# 按需修改 .env；没有 MySQL 时注释 MySQL 那行、启用 sqlite 那行
+
+# 2. 安装依赖并启动
+cd backend
 python -m venv .venv
 # Windows
 .venv\Scripts\activate
@@ -70,8 +80,11 @@ python -m venv .venv
 # source .venv/bin/activate
 
 pip install -r requirements.txt
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --env-file ../.env
 ```
+
+首次启动会自动建表、写入 8 条演示邀约；MySQL 也可先执行
+`backend/sql/schema.sql`。数据库配置与表结构见 [`docs/database.md`](docs/database.md)。
 
 访问 `http://127.0.0.1:8000/docs` 查看接口文档。
 
@@ -93,6 +106,7 @@ python -m pytest -q
 | `docs/SRS.md` | 需求规格说明书 |
 | `docs/meetings/` | 小组会议记录 |
 | `docs/branch-protection.md` | main 分支保护配置说明 |
+| `docs/database.md` | MySQL / SQLite 配置、表结构与持久化验证 |
 | `CHANGELOG.md` | 版本变更记录 |
 | `CONTRIBUTING.md` | 开发与协作规范 |
 
