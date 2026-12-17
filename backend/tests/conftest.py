@@ -1,14 +1,16 @@
 """pytest 全局配置：在任何 app 模块导入前切换到内存 SQLite。
 
 这样测试不会读写开发库，也不会依赖 MySQL 服务。
+必须直接赋值，避免继承终端的 DATABASE_URL，导致应用初始化时写入外部库。
+MySQL 验收由独立脚本显式执行。
 """
 
 import os
 from datetime import UTC, datetime, timedelta
 
-os.environ.setdefault("APP_ENV", "test")
-os.environ.setdefault("DATABASE_URL", "sqlite://")
-os.environ.setdefault("AUTH_SECRET", "test-secret-key-0123456789abcdef")
+os.environ["APP_ENV"] = "test"
+os.environ["DATABASE_URL"] = "sqlite://"
+os.environ["AUTH_SECRET"] = "test-secret-key-0123456789abcdef"
 
 import pytest  # noqa: E402
 

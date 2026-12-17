@@ -48,3 +48,24 @@ test('malformed detail and unrecognized status are rejected safely', async () =>
   const r = reader({ statusCode: 200, data: item(1, { display_status: 'unexpected' }) })
   await assert.rejects(r.api.getDetail(1), e => e.statusCode === 502)
 })
+
+test('each request uses the current API config even after a cold start', async () => {
+  let app
+  const r = reader({ statusCode: 200, data: result([]) }, null, () => app)
+  app = { globalData: { apiBaseUrl: 'https://api.example.test/first/' } }
+  await r.api.getList({})
+  assert.equal(r.captured.url, 'https://api.example.test/first/api/invitations')
+  app = { globalData: { apiBaseUrl: 'https://api.example.test/second' } }
+  await r.api.getList({})
+  assert.equal(r.captured.url, 'https://api.example.test/second/api/invitations')
+})
+
+test('missing config makes no request and a detail retry can recover', async () => {
+  let app
+  const r = reader({ statusCode: 200, data: item(1) }, null, () => app)
+  await assert.rejects(r.api.getDetail(1), e => e.statusCode === 0 && e.message.includes('稍后重试'))
+  assert.equal(r.captured, undefined)
+  app = { globalData: { apiBaseUrl: 'https://api.example.test' } }
+  assert.equal((await r.api.getDetail(1)).id, 1)
+  assert.equal(r.captured.url, 'https://api.example.test/api/invitations/1')
+})
