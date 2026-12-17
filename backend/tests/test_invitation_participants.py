@@ -5,20 +5,55 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 from jose import jwt
+from sqlalchemy import delete, func, select
 
 from app.core.exceptions import ErrorCode
 from app.core.security import ALGORITHM, SECRET_KEY, create_access_token
+from app.db.seed import seed_demo_data
+from app.db.session import SessionLocal
 from app.main import app
+from app.models.invitation import Invitation, InvitationParticipant
+from app.models.user import User
 from app.repositories import invitation_repo
 
 client = TestClient(app)
+
+#: 本文件用 token 造出来的账号 id，统一 >= 900，fixture 负责清理。
+_TOKEN_USER_IDS = (901, 902, 9501, 9502, 9504)
+
+
+def _purge_token_users() -> None:
+    with SessionLocal() as db:
+        db.execute(delete(User).where(User.id >= 900))
+        db.commit()
 
 
 @pytest.fixture(autouse=True)
 def clean_store():
     invitation_repo.reset_store()
+    _purge_token_users()
     yield
     invitation_repo.reset_store()
+    _purge_token_users()
+
+
+def _ensure_user(user_id: int, is_active: bool = True) -> None:
+    """token 现在会回查账号状态，测试必须先造出真实用户行。"""
+    with SessionLocal() as db:
+        user = db.get(User, user_id)
+        if user is None:
+            db.add(
+                User(
+                    id=user_id,
+                    username=f"itest{user_id}",
+                    password_hash="not-used-in-test",
+                    nickname=f"测试用户{user_id}",
+                    is_active=is_active,
+                )
+            )
+        else:
+            user.is_active = is_active
+        db.commit()
 
 
 def _token(user_id: int) -> str:
@@ -26,6 +61,7 @@ def _token(user_id: int) -> str:
 
 
 def _bearer(user_id: int) -> dict[str, str]:
+    _ensure_user(user_id)
     return {"Authorization": f"Bearer {_token(user_id)}"}
 
 
@@ -189,3 +225,105 @@ def test_token_without_user_id_header_works_for_publish():
     assert resp.status_code == 201
     assert resp.json()["publisher_id"] == 9504
     assert resp.json()["current_count"] == 1
+
+
+# ---------- 评审 #103 复审：停用 / 删除账号与种子隔离 ----------
+
+
+def test_disabled_account_token_cannot_join_and_data_unchanged():
+    """注册登录后停用账号，旧 token 不能再报名，人数和参与者都不变。"""
+    headers = _bearer(902)
+    _ensure_user(902, is_active=False)
+
+    before = client.get("/api/invitations/1").json()
+    resp = client.post("/api/invitations/1/join", headers=headers)
+
+    assert resp.status_code == 401
+    assert resp.headers.get("www-authenticate") == "Bearer"
+    after = client.get("/api/invitations/1").json()
+    assert after["current_count"] == before["current_count"] == 2
+    assert after["participants"] == before["participants"]
+
+
+def test_disabled_account_token_reads_detail_as_anonymous():
+    """停用账号看详情不报错，但不能被当成已报名。"""
+    headers = _bearer(902)
+    _ensure_user(902, is_active=False)
+
+    detail = client.get("/api/invitations/1", headers=headers).json()
+    assert detail["joined"] is False
+    assert detail["current_count"] == 2
+
+
+def test_deleted_account_token_is_rejected():
+    """账号被删除后，遗留 token 也按未登录处理。"""
+    headers = _bearer(903)
+    with SessionLocal() as db:
+        db.execute(delete(User).where(User.id == 903))
+        db.commit()
+
+    resp = client.post("/api/invitations/1/join", headers=headers)
+    assert resp.status_code == 401
+    assert client.get("/api/invitations/1").json()["current_count"] == 2
+
+
+def test_seed_does_not_write_demo_participants_into_business_db():
+    """已有非演示邀约且参与者表为空时，重复初始化不改变任何业务记录。"""
+    with SessionLocal() as db:
+        db.execute(delete(InvitationParticipant))
+        db.execute(delete(Invitation))
+        now = datetime.now(UTC).replace(tzinfo=None, microsecond=0)
+        db.add(
+            Invitation(
+                id=1,
+                title="真实业务邀约",
+                type="study",
+                location="图书馆",
+                start_time=now + timedelta(days=1),
+                current_count=1,
+                max_count=4,
+                status="recruiting",
+                publisher_id=777,
+                description="非演示数据",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        db.commit()
+
+        seed_demo_data(db)
+
+        assert db.scalar(select(func.count()).select_from(Invitation)) == 1
+        assert db.scalar(select(func.count()).select_from(InvitationParticipant)) == 0
+        row = db.get(Invitation, 1)
+        assert row is not None
+        assert row.title == "真实业务邀约"
+        assert row.current_count == 1
+
+
+def test_seed_creates_participants_only_for_new_demo_rows():
+    """空库初始化时，8 条演示邀约一次事务写入，参与者 12 条且与人数自洽。"""
+    with SessionLocal() as db:
+        db.execute(delete(InvitationParticipant))
+        db.execute(delete(Invitation))
+        db.commit()
+
+        seed_demo_data(db)
+
+        assert db.scalar(select(func.count()).select_from(Invitation)) == 8
+        assert db.scalar(select(func.count()).select_from(InvitationParticipant)) == 12
+        for invitation_id, expected in ((1, 1), (2, 3), (4, 2), (5, 4), (6, 1), (7, 1)):
+            count = db.scalar(
+                select(func.count())
+                .select_from(InvitationParticipant)
+                .where(InvitationParticipant.invitation_id == invitation_id)
+            )
+            assert count == expected
+        # 没有参与者的演示邀约不能被凭空补记录
+        for invitation_id in (3, 8):
+            count = db.scalar(
+                select(func.count())
+                .select_from(InvitationParticipant)
+                .where(InvitationParticipant.invitation_id == invitation_id)
+            )
+            assert count == 0

@@ -1,9 +1,10 @@
 """邀约广场路由。"""
 
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 
 from app.core.auth import get_optional_user_id
+from app.core.exceptions import BusinessException, ErrorCode
 from app.schemas.invitation import (
     InvitationDetailOut,
     InvitationListResponse,
@@ -33,5 +34,5 @@ def get_invitation(
     """详情带参与者列表；携带有效 token 时额外返回 ``joined``。"""
     item = square_service.get_invitation(invitation_id, viewer_id)
     if item is None:
-        raise HTTPException(status_code=404, detail="invitation not found")
+        raise BusinessException(ErrorCode.NOT_FOUND, "邀约不存在")
     return item
