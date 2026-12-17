@@ -1,20 +1,18 @@
 <view class="container">
-  <view wx:if="{{loading}}" class="state">加载中…</view>
-  <view wx:elif="{{notFound}}" class="state">该邀约不存在或已下线</view>
-  <view wx:elif="{{error}}" class="state">
-    <text>网络异常，请稍后重试</text>
-    <button size="mini" bindtap="onRetry">重试</button>
-  </view>
-  <block wx:else>
+  <view wx:if="{{loading}}" class="state"><text>正在加载邀约详情…</text></view>
+  <view wx:elif="{{notFound}}" class="state"><text class="state-title">邀约不存在</text><text>{{errorMessage}}</text><button size="mini" bindtap="onBack">返回广场</button></view>
+  <view wx:elif="{{error}}" class="state"><text class="state-title">暂时无法加载详情</text><text>{{errorMessage}}</text><button size="mini" bindtap="onRetry">重试</button><button size="mini" bindtap="onBack">返回</button></view>
+  <block wx:elif="{{detail}}">
     <view class="card">
       <view class="title">{{detail.title}}</view>
-      <view class="row"><text class="label">类型</text><text>{{detail.typeLabel}}</text></view>
-      <view class="row"><text class="label">时间</text><text>{{detail.startTimeText}}</text></view>
-      <view class="row"><text class="label">地点</text><text>{{detail.location}}</text></view>
-      <view class="row"><text class="label">人数</text><text>{{detail.current_count}}/{{detail.max_count}}</text></view>
-      <view class="row"><text class="label">状态</text><text>{{detail.statusLabel}}</text></view>
-      <view class="row"><text class="label">发布者</text><text>#{{detail.publisher_id}}</text></view>
-      <view class="desc">{{detail.description}}</view>
+      <view class="state-banner {{detail.stateClass}}"><text>{{detail.statusLabel}}</text><text>{{detail.state_message}}</text></view>
+      <view class="row"><text class="label">类型</text><text class="value">{{detail.typeLabel}}</text></view>
+      <view class="row"><text class="label">时间</text><text class="value">{{detail.startTimeText}}</text></view>
+      <view class="row"><text class="label">地点</text><text class="value">{{detail.location}}</text></view>
+      <view class="row"><text class="label">人数</text><text class="value">{{detail.current_count}}/{{detail.max_count}}</text></view>
+      <view class="row"><text class="label">发布者</text><text class="value">#{{detail.publisher_id}}</text></view>
+      <view class="desc">{{detail.description || '发起人暂未填写补充说明'}}</view>
+      <view wx:if="{{!detail.can_join}}" class="closed-hint">该邀约当前不可加入</view>
     </view>
   </block>
 </view>
