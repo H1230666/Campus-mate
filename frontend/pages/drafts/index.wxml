@@ -1,0 +1,33 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="state">加载中…</view>
+
+  <view wx:elif="{{error}}" class="state">
+    <text>草稿加载失败，请稍后重试</text>
+    <button size="mini" bindtap="onRetry">重试</button>
+  </view>
+
+  <view wx:elif="{{drafts.length === 0}}" class="state">
+    <text>还没有草稿</text>
+    <button class="state-btn" size="mini" bindtap="onCreate">去写一个</button>
+  </view>
+
+  <block wx:else>
+    <view wx:for="{{drafts}}" wx:key="id" class="card">
+      <view class="card-head">
+        <text class="card-title">{{item.titleText}}</text>
+        <text class="card-time">{{item.updatedText}}</text>
+      </view>
+      <view class="card-meta">
+        <text class="tag">{{item.typeLabel}}</text>
+        <text>{{item.locationText}}</text>
+        <text wx:if="{{item.max_count}}">{{item.max_count}} 人</text>
+      </view>
+      <view class="card-actions">
+        <button class="btn btn-ghost" size="mini" data-id="{{item.id}}" bindtap="onEdit">继续编辑</button>
+        <button class="btn btn-danger" size="mini" data-id="{{item.id}}" bindtap="onDelete">删除</button>
+      </view>
+    </view>
+  </block>
+
+  <view class="fab" bindtap="onCreate">＋ 新草稿</view>
+</view>
