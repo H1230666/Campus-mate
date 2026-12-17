@@ -1,0 +1,66 @@
+"""数据库连接与会话管理。
+
+通过 ``DATABASE_URL`` 切换数据库：
+
+- 生产 / 联调：``mysql+pymysql://user:password@127.0.0.1:3306/campus_mate?charset=utf8mb4``
+- 本地 / CI：``sqlite:///./campus_mate.db``（默认，无需额外服务）
+
+测试使用 ``APP_ENV=test`` + ``sqlite://`` 内存库，见 ``tests/conftest.py``。
+"""
+
+import os
+from collections.abc import Generator
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+APP_ENV = os.getenv("APP_ENV", "dev").strip().lower()
+
+
+def _database_url() -> str:
+    url = os.getenv("DATABASE_URL", "sqlite:///./campus_mate.db").strip()
+    if url.startswith("mysql://"):
+        url = url.replace("mysql://", "mysql+pymysql://", 1)
+    return url
+
+
+DATABASE_URL = _database_url()
+
+_engine_kwargs: dict = {"pool_pre_ping": True, "future": True}
+if DATABASE_URL == "sqlite://":
+    # 内存库：所有会话共享同一个连接，测试里才能看到彼此的数据
+    _engine_kwargs.update(
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+elif DATABASE_URL.startswith("sqlite"):
+    _engine_kwargs.update(connect_args={"check_same_thread": False})
+
+engine = create_engine(DATABASE_URL, **_engine_kwargs)
+SessionLocal = sessionmaker(
+    bind=engine,
+    class_=Session,
+    autoflush=False,
+    autocommit=False,
+    expire_on_commit=False,
+)
+
+
+def get_db() -> Generator[Session, None, None]:
+    """FastAPI 依赖：请求级数据库会话。"""
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def init_db() -> None:
+    """建表（Alpha 阶段用 create_all，后续可平滑替换为 Alembic 迁移）。"""
+    # 确保所有模型都注册到 Base.metadata
+    from app.db.base import Base
+    from app.models import invitation as _invitation  # noqa: F401
+    from app.models import user as _user  # noqa: F401
+
+    Base.metadata.create_all(bind=engine)
