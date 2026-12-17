@@ -73,6 +73,7 @@ Page({
     focusField: '',
     canSubmit: false,
     submitting: false,
+    savingDraft: false,
     today: '',
     maxDate: '',
     descriptionLength: 0,
@@ -99,6 +100,8 @@ Page({
   },
 
   onUnload() {
+    clearTimeout(this.saveTimer)
+    this.saveTimer = null
     // 发布成功后不再把已提交内容写回本地草稿，避免下次进入又“复活”
     if (!this.published) {
       this.persistLocalDraft()
@@ -264,7 +267,8 @@ Page({
         form.location.trim() &&
         form.date &&
         form.time &&
-        !this.data.submitting
+        !this.data.submitting &&
+        !this.data.savingDraft
     )
     this.setData({ canSubmit })
   },
@@ -332,7 +336,7 @@ Page({
   },
 
   onSubmit() {
-    if (this.data.submitting) return
+    if (this.data.submitting || this.data.savingDraft) return
     if (!this.validate()) {
       const firstError = Object.values(this.data.errors)[0]
       wx.showToast({ title: firstError || '请检查表单填写', icon: 'none' })
@@ -368,6 +372,8 @@ Page({
       .then(() => {
         this.published = true
         this.pendingRequestId = null
+        clearTimeout(this.saveTimer)
+        this.saveTimer = null
         wx.removeStorageSync(this.draftKey)
         wx.showToast({ title: '发布成功', icon: 'success' })
         setTimeout(() => {
@@ -410,7 +416,7 @@ Page({
   },
 
   onSaveDraft() {
-    if (this.data.submitting) return
+    if (this.data.submitting || this.data.savingDraft) return
     this.persistLocalDraft()
 
     const form = this.data.form
@@ -418,7 +424,8 @@ Page({
     const draftId = this.data.draftId
     const path = draftId ? `/api/invitations/drafts/${draftId}` : '/api/invitations/drafts'
     const method = draftId ? 'PUT' : 'POST'
-    this.setData({ draftTip: '正在保存…' })
+    // 立即置位，第一次 POST 返回前再次点击不会重复创建草稿
+    this.setData({ savingDraft: true, draftTip: '正在保存…' }, () => this.refreshCanSubmit())
 
     api
       .requestAsUser(
@@ -451,6 +458,9 @@ Page({
             : '已保存到本地，服务端暂不可用'
         this.setData({ draftTip: tip })
       })
+      .finally(() => {
+        this.setData({ savingDraft: false }, () => this.refreshCanSubmit())
+      })
   },
 
   goDrafts() {
@@ -458,11 +468,13 @@ Page({
   },
 
   scheduleLocalSave() {
+    if (this.published) return
     clearTimeout(this.saveTimer)
     this.saveTimer = setTimeout(() => this.persistLocalDraft(), 600)
   },
 
   persistLocalDraft() {
+    if (this.published) return
     const form = this.data.form
     if (!form.title && !form.location && !form.description) return
     wx.setStorageSync(this.draftKey, {
