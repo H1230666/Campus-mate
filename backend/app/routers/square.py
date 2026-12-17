@@ -1,16 +1,19 @@
-"""广场查询接口：有界分页与时间、类型、状态组合筛选。"""
+"""广场查询接口：有界分页、时间与类型/状态组合、详情ID校验。"""
 
 from datetime import datetime
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Path, Query, Request
 
-from app.schemas.invitation import InvitationOut, InvitationStatus, InvitationType
-from app.schemas.square import SquarePage
+from app.core.exceptions import BusinessException, ErrorCode
+from app.schemas.invitation import InvitationStatus, InvitationType
+from app.schemas.square import InvitationDetail, SquarePage
 from app.services import square_service
 
 router = APIRouter(prefix="/api/invitations", tags=["square"])
 MAX_PAGE_SIZE = 50
 MAX_PAGE = 10000
+MAX_ID = 2147483647
 
 
 @router.get("", response_model=SquarePage)
@@ -59,9 +62,9 @@ def list_invitations(
     )
 
 
-@router.get("/{invitation_id}", response_model=InvitationOut)
-def get_invitation(invitation_id: int) -> InvitationOut:
+@router.get("/{invitation_id}", response_model=InvitationDetail)
+def get_invitation(invitation_id: Annotated[int, Path(ge=1, le=MAX_ID)]) -> InvitationDetail:
     item = square_service.get_invitation(invitation_id)
     if item is None:
-        raise HTTPException(status_code=404, detail="invitation not found")
+        raise BusinessException(ErrorCode.NOT_FOUND, "邀约不存在")
     return item
