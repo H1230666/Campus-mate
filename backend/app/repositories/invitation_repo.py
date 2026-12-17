@@ -1,15 +1,20 @@
-"""邀约数据访问层。
+"""邀约 / 草稿数据访问层（SQLAlchemy 持久化）。
 
-当前使用进程内列表/字典作为占位存储，便于中期联调与测试。
-后续替换为 MySQL（SQLAlchemy）时只需保持本模块对外接口不变：
-    list_invitations(page, page_size, inv_type) -> (total, items)
-    get_invitation(invitation_id) -> Optional[InvitationOut]
-    create_invitation(payload, publisher_id) -> InvitationOut
-    save_draft / get_draft / clear_draft
+对外仍暴露模块级函数，路由与服务不需要感知 Session 细节；
+后续若要换成 Repository 类或异步 ORM，只需保持函数签名不变。
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.db.seed import seed_demo_data
+from app.db.session import SessionLocal, engine
+from app.models.invitation import Draft, Invitation, utcnow
 from app.schemas.invitation import (
     InvitationCreate,
     InvitationDraftIn,
@@ -19,136 +24,95 @@ from app.schemas.invitation import (
     InvitationType,
 )
 
-
-def _dt(days_ago: int, hour: int) -> datetime:
-    base = datetime.now(UTC).replace(microsecond=0) - timedelta(days=days_ago)
-    return base.replace(hour=hour)
+DRAFT_EXPIRE_DAYS = 14
 
 
-_SEED = [
-    InvitationOut(
-        id=1,
-        title="图书馆自习搭子",
-        type=InvitationType.STUDY,
-        location="图书馆三楼自习区",
-        start_time=_dt(0, 9),
-        current_count=2,
-        max_count=4,
-        status=InvitationStatus.RECRUITING,
-        publisher_id=101,
-        description="一起备考六级，互相监督。",
-        created_at=_dt(2, 20),
-    ),
-    InvitationOut(
-        id=2,
-        title="羽毛球约球",
-        type=InvitationType.SPORT,
-        location="东区体育馆",
-        start_time=_dt(1, 19),
-        current_count=4,
-        max_count=4,
-        status=InvitationStatus.FULL,
-        publisher_id=102,
-        description="双打还差一位，水平不限。",
-        created_at=_dt(2, 18),
-    ),
-    InvitationOut(
-        id=3,
-        title="食堂拼饭",
-        type=InvitationType.FOOD,
-        location="二食堂二楼",
-        start_time=_dt(0, 12),
-        current_count=1,
-        max_count=3,
-        status=InvitationStatus.RECRUITING,
-        publisher_id=103,
-        description="新开的麻辣香锅，来两个饭搭子。",
-        created_at=_dt(1, 21),
-    ),
-    InvitationOut(
-        id=4,
-        title="周末爬山",
-        type=InvitationType.TRAVEL,
-        location="校门口集合",
-        start_time=_dt(3, 8),
-        current_count=3,
-        max_count=6,
-        status=InvitationStatus.RECRUITING,
-        publisher_id=104,
-        description="周末郊外徒步，AA 拼车。",
-        created_at=_dt(1, 17),
-    ),
-    InvitationOut(
-        id=5,
-        title="算法刷题小组",
-        type=InvitationType.STUDY,
-        location="一教 204",
-        start_time=_dt(0, 15),
-        current_count=5,
-        max_count=5,
-        status=InvitationStatus.FULL,
-        publisher_id=105,
-        description="LeetCode 每日一题。",
-        created_at=_dt(0, 22),
-    ),
-    InvitationOut(
-        id=6,
-        title="夜跑五公里",
-        type=InvitationType.SPORT,
-        location="西操场",
-        start_time=_dt(0, 21),
-        current_count=2,
-        max_count=8,
-        status=InvitationStatus.RECRUITING,
-        publisher_id=106,
-        description="配速 6 分半，轻松跑。",
-        created_at=_dt(0, 20),
-    ),
-    InvitationOut(
-        id=7,
-        title="奶茶探店",
-        type=InvitationType.FOOD,
-        location="北门商业街",
-        start_time=_dt(1, 16),
-        current_count=2,
-        max_count=4,
-        status=InvitationStatus.RECRUITING,
-        publisher_id=107,
-        description="新店开业，第二杯半价。",
-        created_at=_dt(0, 18),
-    ),
-    InvitationOut(
-        id=8,
-        title="校园摄影扫街",
-        type=InvitationType.OTHER,
-        location="樱花大道",
-        start_time=_dt(2, 10),
-        current_count=1,
-        max_count=3,
-        status=InvitationStatus.RECRUITING,
-        publisher_id=108,
-        description="互相当模特，手机相机皆可。",
-        created_at=_dt(0, 16),
-    ),
-]
+@contextmanager
+def _session() -> Iterator[Session]:
+    db = SessionLocal()
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
 
-_INVITATIONS: list[InvitationOut] = sorted(
-    _SEED, key=lambda item: item.created_at, reverse=True
-)
 
-#: 草稿箱：一个用户同时只保留一份草稿
-_DRAFTS: dict[int, InvitationDraftOut] = {}
+def _utc(value: datetime | None) -> datetime | None:
+    """数据库取出的 naive datetime 统一按 UTC 解释。"""
+    if value is None:
+        return None
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
+
+
+def _naive_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value.astimezone(UTC).replace(tzinfo=None)
+
+
+def _to_out(row: Invitation) -> InvitationOut:
+    return InvitationOut(
+        id=row.id,
+        title=row.title,
+        type=InvitationType(row.type),
+        location=row.location,
+        start_time=_utc(row.start_time),
+        current_count=row.current_count,
+        max_count=row.max_count,
+        status=InvitationStatus(row.status),
+        publisher_id=row.publisher_id,
+        description=row.description,
+        created_at=_utc(row.created_at),
+    )
+
+
+def _to_draft(row: Draft) -> InvitationDraftOut:
+    return InvitationDraftOut(
+        id=row.id,
+        title=row.title,
+        type=InvitationType(row.type) if row.type else None,
+        location=row.location,
+        start_time=_utc(row.start_time),
+        max_count=row.max_count,
+        description=row.description,
+        created_at=_utc(row.created_at),
+        updated_at=_utc(row.updated_at),
+    )
+
+
+def _apply_draft_payload(row: Draft, payload: InvitationDraftIn) -> None:
+    for field in payload.model_fields_set:
+        value = getattr(payload, field)
+        if field == "start_time":
+            value = _naive_utc(value)
+        setattr(row, field, value)
+    row.updated_at = utcnow()
+
+
+def _assert_isolated_test_database() -> None:
+    """兜底保护：只有内存 SQLite 才允许执行测试清库。
+
+    即使测试进程没有走 conftest（例如误用开发库），也不会删除 MySQL / 文件库数据。
+    """
+    database = engine.url.database
+    if engine.url.get_backend_name() != "sqlite" or database not in (None, "", ":memory:"):
+        safe_url = engine.url.render_as_string(hide_password=True)
+        raise RuntimeError(
+            "reset_store 仅允许在内存 SQLite 测试库上执行，"
+            f"当前数据库为 {safe_url}"
+        )
 
 
 def reset_store() -> None:
-    """重置内存存储（测试专用）：恢复种子数据、清空草稿。"""
-    _INVITATIONS.clear()
-    _INVITATIONS.extend(sorted(_SEED, key=lambda item: item.created_at, reverse=True))
-    _DRAFTS.clear()
-
-
-def _next_invitation_id() -> int:
-    return max((item.id for item in _INVITATIONS), default=0) + 1
+    """重置存储（测试专用）：清空邀约与草稿，并恢复演示数据。"""
+    _assert_isolated_test_database()
+    with _session() as db:
+        db.execute(delete(Draft))
+        db.execute(delete(Invitation))
+        seed_demo_data(db)
 
 
 def list_invitations(
@@ -157,95 +121,203 @@ def list_invitations(
     inv_type: InvitationType | None,
     inv_status: InvitationStatus | None = None,
 ) -> tuple[int, list[InvitationOut]]:
-    """返回可见邀约（招募中/已满）的分页结果与总数。"""
-    visible: list[InvitationOut] = []
-    for item in _INVITATIONS:
-        if item.status not in (InvitationStatus.RECRUITING, InvitationStatus.FULL):
-            continue
-        if inv_type is not None and item.type != inv_type:
-            continue
-        if inv_status is not None and item.status != inv_status:
-            continue
-        visible.append(item)
-    total = len(visible)
-    start = (page - 1) * page_size
-    return total, visible[start : start + page_size]
+    """分页查询广场可见邀约（招募中 / 已满）。"""
+    with _session() as db:
+        conditions = [
+            Invitation.status.in_(
+                [InvitationStatus.RECRUITING.value, InvitationStatus.FULL.value]
+            )
+        ]
+        if inv_type is not None:
+            conditions.append(Invitation.type == inv_type.value)
+        if inv_status is not None:
+            conditions.append(Invitation.status == inv_status.value)
+
+        total = db.scalar(select(func.count()).select_from(Invitation).where(*conditions)) or 0
+        rows = db.scalars(
+            select(Invitation)
+            .where(*conditions)
+            .order_by(Invitation.created_at.desc(), Invitation.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        ).all()
+        return total, [_to_out(row) for row in rows]
 
 
 def get_invitation(invitation_id: int) -> InvitationOut | None:
-    """按 id 查询单条邀约，不存在时返回 None。"""
-    for item in _INVITATIONS:
-        if item.id == invitation_id:
-            return item
-    return None
+    with _session() as db:
+        row = db.get(Invitation, invitation_id)
+        return _to_out(row) if row else None
 
 
-def create_invitation(payload: InvitationCreate, publisher_id: int) -> InvitationOut:
-    """发布一条新邀约。
+def create_invitation(
+    payload: InvitationCreate,
+    publisher_id: int,
+    client_request_id: str | None = None,
+) -> InvitationOut:
+    """写入一条邀约；带 ``client_request_id`` 时保证同一用户幂等。"""
+    with _session() as db:
+        if client_request_id:
+            existing = db.scalar(
+                select(Invitation).where(
+                    Invitation.publisher_id == publisher_id,
+                    Invitation.client_request_id == client_request_id,
+                )
+            )
+            if existing is not None:
+                return _to_out(existing)
 
-    状态、当前人数、创建时间全部由服务端赋值；新邀约插入列表头部，
-    保证广场默认按创建时间倒序展示。
-    """
-    now = datetime.now(UTC)
-    item = InvitationOut(
-        id=_next_invitation_id(),
-        title=payload.title,
-        type=payload.type,
-        location=payload.location,
-        start_time=payload.start_time,
-        current_count=1,
-        max_count=payload.max_count,
-        status=InvitationStatus.RECRUITING,
-        publisher_id=publisher_id,
-        description=payload.description,
-        created_at=now,
-    )
-    _INVITATIONS.insert(0, item)
-    return item
+        row = Invitation(
+            title=payload.title,
+            type=payload.type.value,
+            location=payload.location,
+            start_time=_naive_utc(payload.start_time),
+            current_count=1,
+            max_count=payload.max_count,
+            status=InvitationStatus.RECRUITING.value,
+            publisher_id=publisher_id,
+            description=payload.description,
+            client_request_id=client_request_id,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+        db.add(row)
+        try:
+            db.flush()
+        except IntegrityError:
+            # 并发下同一幂等键可能同时插入，回滚后返回已有记录
+            db.rollback()
+            if client_request_id:
+                existing = db.scalar(
+                    select(Invitation).where(
+                        Invitation.publisher_id == publisher_id,
+                        Invitation.client_request_id == client_request_id,
+                    )
+                )
+                if existing is not None:
+                    return _to_out(existing)
+            raise
+        return _to_out(row)
 
 
 def join_invitation(
     invitation_id: int, user_id: int
 ) -> tuple[InvitationOut | None, str | None]:
-    """报名加入邀约。
+    """报名加入邀约；返回 ``(邀约, 错误消息)``。"""
+    with _session() as db:
+        row = db.scalar(
+            select(Invitation).where(Invitation.id == invitation_id).with_for_update()
+        )
+        if row is None:
+            return None, "invitation not found"
+        if row.status == InvitationStatus.FULL.value or row.current_count >= row.max_count:
+            return _to_out(row), "名额已满"
 
-    返回 ``(邀约, 错误消息)``：
-    - 邀约不存在：``(None, "invitation not found")``；
-    - 邀约已满：``(邀约, "名额已满")``，不增加人数；
-    - 报名成功：人数 +1，达到上限时状态自动置为已满，``(邀约, None)``。
+        row.current_count += 1
+        if row.current_count >= row.max_count:
+            row.status = InvitationStatus.FULL.value
+        row.updated_at = utcnow()
+        db.flush()
+        return _to_out(row), None
 
-    ``user_id`` 目前仅预留占位，重复报名去重留待后续接入参与者名单。
-    """
-    item = get_invitation(invitation_id)
-    if item is None:
-        return None, "invitation not found"
-    if item.status == InvitationStatus.FULL or item.current_count >= item.max_count:
-        return item, "名额已满"
-    item.current_count += 1
-    if item.current_count >= item.max_count:
-        item.status = InvitationStatus.FULL
-    return item, None
+
+# ---------- 草稿 ----------
+
+
+def cleanup_expired_drafts(days: int = DRAFT_EXPIRE_DAYS) -> int:
+    """清理超过 ``days`` 天未更新的草稿，返回删除条数。"""
+    cutoff = utcnow() - timedelta(days=days)
+    with _session() as db:
+        result = db.execute(delete(Draft).where(Draft.updated_at < cutoff))
+        return int(result.rowcount or 0)
+
+
+def list_drafts(publisher_id: int) -> list[InvitationDraftOut]:
+    cleanup_expired_drafts()
+    with _session() as db:
+        rows = db.scalars(
+            select(Draft)
+            .where(Draft.publisher_id == publisher_id)
+            .order_by(Draft.updated_at.desc(), Draft.id.desc())
+        ).all()
+        return [_to_draft(row) for row in rows]
+
+
+def get_draft_by_id(publisher_id: int, draft_id: int) -> InvitationDraftOut | None:
+    with _session() as db:
+        row = db.scalar(
+            select(Draft).where(Draft.id == draft_id, Draft.publisher_id == publisher_id)
+        )
+        return _to_draft(row) if row else None
+
+
+def _latest_draft(db: Session, publisher_id: int) -> Draft | None:
+    return db.scalar(
+        select(Draft)
+        .where(Draft.publisher_id == publisher_id)
+        .order_by(Draft.updated_at.desc(), Draft.id.desc())
+        .limit(1)
+    )
 
 
 def save_draft(publisher_id: int, payload: InvitationDraftIn) -> InvitationDraftOut:
-    """保存草稿：只覆盖本次提交的字段，未提交字段保留原值。"""
-    existing = _DRAFTS.get(publisher_id)
-    data: dict[str, object] = {}
-    if existing is not None:
-        data = existing.model_dump(exclude={"updated_at"})
-    for field in payload.model_fields_set:
-        data[field] = getattr(payload, field)
+    """保存“当前草稿”：存在则增量更新，不存在则新建。"""
+    cleanup_expired_drafts()
+    with _session() as db:
+        row = _latest_draft(db, publisher_id)
+        if row is None:
+            row = Draft(publisher_id=publisher_id, created_at=utcnow(), updated_at=utcnow())
+            db.add(row)
+        _apply_draft_payload(row, payload)
+        db.flush()
+        return _to_draft(row)
 
-    draft = InvitationDraftOut(**data, updated_at=datetime.now(UTC))
-    _DRAFTS[publisher_id] = draft
-    return draft
+
+def create_draft(publisher_id: int, payload: InvitationDraftIn) -> InvitationDraftOut:
+    cleanup_expired_drafts()
+    with _session() as db:
+        row = Draft(publisher_id=publisher_id, created_at=utcnow(), updated_at=utcnow())
+        db.add(row)
+        _apply_draft_payload(row, payload)
+        db.flush()
+        return _to_draft(row)
+
+
+def update_draft(
+    publisher_id: int, draft_id: int, payload: InvitationDraftIn
+) -> InvitationDraftOut | None:
+    with _session() as db:
+        row = db.scalar(
+            select(Draft).where(Draft.id == draft_id, Draft.publisher_id == publisher_id)
+        )
+        if row is None:
+            return None
+        _apply_draft_payload(row, payload)
+        db.flush()
+        return _to_draft(row)
 
 
 def get_draft(publisher_id: int) -> InvitationDraftOut | None:
-    """查询用户当前草稿，没有则返回 None。"""
-    return _DRAFTS.get(publisher_id)
+    """查询用户最近一份草稿（兼容 Alpha 的单草稿接口）。"""
+    cleanup_expired_drafts()
+    with _session() as db:
+        row = _latest_draft(db, publisher_id)
+        return _to_draft(row) if row else None
+
+
+def delete_draft(publisher_id: int, draft_id: int) -> bool:
+    with _session() as db:
+        result = db.execute(
+            delete(Draft).where(Draft.id == draft_id, Draft.publisher_id == publisher_id)
+        )
+        return bool(result.rowcount)
 
 
 def clear_draft(publisher_id: int) -> bool:
-    """删除草稿，返回是否确实存在（用于幂等语义）。"""
-    return _DRAFTS.pop(publisher_id, None) is not None
+    """删除用户最近一份草稿，返回是否确实存在（幂等语义）。"""
+    with _session() as db:
+        row = _latest_draft(db, publisher_id)
+        if row is None:
+            return False
+        db.delete(row)
+        return True
