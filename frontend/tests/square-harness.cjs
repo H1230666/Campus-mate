@@ -37,9 +37,13 @@ function result(ids, cursor = null) {
 }
 const tick = () => new Promise(resolve => setImmediate(resolve))
 
-function reader(response, failure, getApp = () => ({ globalData: { apiBaseUrl: 'http://localhost:8000' } })) {
+function reader(response, failure, getApp = () => ({ globalData: { apiBaseUrl: 'http://localhost:8000' } }), currentToken = () => '') {
   let captured
   const sandbox = { getApp,
+    require(name) {
+      if (name === './session') return { currentToken }
+      throw new Error('Unexpected dependency: ' + name)
+    },
     wx: { request(opts) { captured = opts; failure ? opts.fail(failure) : opts.success(response) } },
     module: { exports: {} }, Promise }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../utils/square-api.js'), 'utf8'), sandbox)

@@ -1,5 +1,7 @@
 // 广场只读接口，独立处理超时与响应契约，不改动其他成员的登录/发布请求。
-function read(path, data) {
+const session = require('./session')
+
+function read(path, data, token) {
   return new Promise((resolve, reject) => {
     const app = getApp()
     const baseUrl = app && app.globalData && app.globalData.apiBaseUrl
@@ -9,6 +11,7 @@ function read(path, data) {
     }
     wx.request({
       url: baseUrl.trim().replace(/\/+$/, '') + path, data: data || {}, method: 'GET', timeout: 10000,
+      header: token ? { Authorization: 'Bearer ' + token } : {},
       success(res) {
         if (res.statusCode >= 200 && res.statusCode < 300) resolve(res.data)
         else reject({ statusCode: res.statusCode, message: (res.data || {}).msg || '服务暂时不可用，请稍后重试' })
@@ -30,7 +33,7 @@ function getList(params) {
   })
 }
 function getDetail(id) {
-  return read(`/api/invitations/${id}`).then(data => {
+  return read(`/api/invitations/${id}`, {}, session.currentToken()).then(data => {
     if (!data || data.id !== id || typeof data.title !== 'string' ||
         !['recruiting', 'full', 'finished', 'canceled'].includes(data.display_status) ||
         typeof data.can_join !== 'boolean') {

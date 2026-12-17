@@ -32,6 +32,16 @@ test('detail network failure can be retried successfully', async () => {
   assert.equal(view.data.error, false); assert.equal(view.data.detail.id, 1)
 })
 
+test('detail uses the current session and remains public after logout', async () => {
+  let token = 'test-viewer'
+  const r = reader({ statusCode: 200, data: item(1) }, null, undefined, () => token)
+  await r.api.getDetail(1)
+  assert.equal(r.captured.header.Authorization, 'Bearer test-viewer')
+  token = ''
+  await r.api.getDetail(1)
+  assert.equal(r.captured.header.Authorization, undefined)
+})
+
 test('query requests have a bounded timeout', async () => {
   const r = reader({ statusCode: 200, data: result([]) })
   await r.api.getList({ type: 'study' }); assert.equal(r.captured.timeout, 10000)

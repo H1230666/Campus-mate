@@ -12,7 +12,8 @@
       <view class="row"><text class="label">人数</text><text class="value">{{detail.current_count}}/{{detail.max_count}}</text></view>
       <view class="row"><text class="label">发布者</text><text class="value">#{{detail.publisher_id}}</text></view>
       <view class="desc">{{detail.description || '发起人暂未填写补充说明'}}</view>
-      <view wx:if="{{!detail.can_join}}" class="closed-hint">该邀约当前不可加入</view>
+      <view wx:if="{{detail.joined}}" class="closed-hint">你已在该邀约中</view>
+      <view wx:elif="{{!detail.can_join}}" class="closed-hint">该邀约当前不可加入</view>
     </view>
   </block>
 </view>
