@@ -1,52 +1,33 @@
-<view class="container">
-  <scroll-view class="filter-bar" scroll-x enhanced show-scrollbar="{{false}}">
-    <view
-      wx:for="{{types}}"
-      wx:key="key"
-      class="filter-item {{activeType === item.key ? 'active' : ''}}"
-      data-key="{{item.key}}"
-      bindtap="onFilterTap"
-    >{{item.label}}</view>
-  </scroll-view>
-
-  <view class="status-bar">
-    <view
-      wx:for="{{statuses}}"
-      wx:key="key"
-      class="status-item {{activeStatus === item.key ? 'active' : ''}}"
-      data-key="{{item.key}}"
-      bindtap="onStatusTap"
-    >{{item.label}}</view>
-  </view>
-
-  <view wx:if="{{loading && invitations.length === 0}}" class="state">加载中…</view>
-  <view wx:elif="{{error && invitations.length === 0}}" class="state">
-    <text>网络异常，请稍后重试</text>
-    <button size="mini" bindtap="onRetry">重试</button>
-  </view>
-  <view wx:elif="{{empty && invitations.length === 0}}" class="state">
-    <text>暂时没有符合条件的搭子</text>
-  </view>
-  <block wx:else>
-    <view
-      wx:for="{{invitations}}"
-      wx:key="id"
-      class="card"
-      data-id="{{item.id}}"
-      bindtap="goDetail"
-    >
-      <view class="card-head">
-        <text class="card-title">{{item.title}}</text>
-        <text class="card-status {{item.status}}">{{item.status === 'recruiting' ? '招募中' : '已满'}}</text>
-      </view>
-      <view class="card-meta">
-        <text class="tag">{{item.typeLabel}}</text>
-        <text>{{item.location}}</text>
-        <text>{{item.current_count}}/{{item.max_count}}人</text>
-      </view>
+<view class="container square-page">
+  <view class="page-heading">找个搭子，一起出发</view>
+  <view class="filter-panel">
+    <scroll-view class="filter-bar" scroll-x enhanced show-scrollbar="{{false}}">
+      <view wx:for="{{types}}" wx:key="key" class="filter-item {{activeType === item.key ? 'active' : ''}}" data-key="{{item.key}}" bindtap="onFilterTap">{{item.label}}</view>
+    </scroll-view>
+    <view class="status-bar">
+      <view wx:for="{{statuses}}" wx:key="key" class="status-item {{activeStatus === item.key ? 'active' : ''}}" data-key="{{item.key}}" bindtap="onStatusTap">{{item.label}}</view>
     </view>
-    <view wx:if="{{!hasMore}}" class="state state-more">没有更多了</view>
-  </block>
+    <view class="date-row">
+      <picker mode="date" value="{{startDate}}" bindchange="onStartDate"><view class="date-picker">{{startDate || '开始日期'}}</view></picker>
+      <text class="date-separator">至</text>
+      <picker mode="date" value="{{endDate}}" bindchange="onEndDate"><view class="date-picker">{{endDate || '结束日期'}}</view></picker>
+      <text class="clear-filter" bindtap="onClearFilters">重置</text>
+    </view>
+  </view>
 
+  <view wx:if="{{invalidDate}}" class="state"><text class="state-title">日期范围需要调整</text><text>开始日期不能晚于结束日期</text></view>
+  <view wx:elif="{{loading && invitations.length === 0}}" class="state"><view class="spinner"></view><text>正在寻找合适的搭子…</text></view>
+  <view wx:elif="{{error && invitations.length === 0}}" class="state"><text class="state-title">暂时没能加载邀约</text><text>{{errorMessage}}</text><button size="mini" bindtap="onRetry">重新加载</button></view>
+  <view wx:elif="{{empty && invitations.length === 0}}" class="state"><text class="empty-symbol">○</text><text class="state-title">暂时没有符合条件的搭子</text><text>试试其他类型或日期，也可以发布自己的邀约</text><button size="mini" bindtap="onClearFilters">清除筛选</button><button size="mini" bindtap="goPublish">发布邀约</button></view>
+  <block wx:else>
+    <view wx:for="{{invitations}}" wx:key="id" class="card" data-id="{{item.id}}" bindtap="goDetail">
+      <view class="card-head"><text class="card-title">{{item.title}}</text><text class="card-status {{item.stateClass}}">{{item.statusLabel}}</text></view>
+      <view class="card-meta"><text class="tag">{{item.typeLabel}}</text><text class="location">{{item.location}}</text><text>{{item.current_count}}/{{item.max_count}}人</text></view>
+      <view class="card-time">{{item.startTimeText}}</view>
+    </view>
+    <view wx:if="{{loading}}" class="inline-state"><view class="spinner small"></view><text>正在加载更多…</text></view>
+    <view wx:elif="{{error}}" class="inline-state"><text>{{errorMessage}}</text><button size="mini" bindtap="onRetry">重试本页</button></view>
+    <view wx:elif="{{!hasMore && invitations.length > 0}}" class="inline-state">已显示全部邀约</view>
+  </block>
   <view class="publish-fab" bindtap="goPublish">＋ 发布搭子</view>
 </view>
