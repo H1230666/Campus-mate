@@ -125,3 +125,25 @@ def test_invalid_client_request_id_rejected():
         headers=HEADERS,
     )
     assert response.status_code == 422
+
+
+def test_idempotent_replay_does_not_delete_draft_created_later():
+    """幂等重放不能清掉首次发布之后新建的草稿。"""
+    payload = make_payload(client_request_id="req_replay_0001")
+    first = client.post("/api/invitations", json=payload, headers=HEADERS)
+    assert first.status_code == 201
+
+    draft = client.post(
+        "/api/invitations/drafts",
+        json={"title": "后来新建的草稿"},
+        headers=HEADERS,
+    )
+    assert draft.status_code == 201
+    draft_id = draft.json()["id"]
+
+    replay = client.post("/api/invitations", json=payload, headers=HEADERS)
+    assert replay.status_code == 201
+    assert replay.json()["id"] == first.json()["id"]
+
+    remaining = client.get("/api/invitations/drafts", headers=HEADERS).json()
+    assert [item["id"] for item in remaining] == [draft_id]
