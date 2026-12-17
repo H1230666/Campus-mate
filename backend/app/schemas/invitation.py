@@ -65,6 +65,15 @@ class InvitationListResponse(BaseModel):
     list: list[InvitationOut]
 
 
+class InvitationStatusUpdate(BaseModel):
+    """修改邀约状态请求体（issue #88）。
+
+    只允许发布者提交，且目标状态必须落在状态机允许的流转内。
+    """
+
+    status: InvitationStatus
+
+
 # ---------- 发布与草稿（issue #5 / #6） ----------
 
 TitleText = Annotated[

@@ -12,7 +12,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import ErrorCode
+from app.core.exceptions import BusinessException, ErrorCode
 from app.db.seed import seed_demo_data
 from app.db.session import SessionLocal, engine
 from app.models.invitation import Draft, Invitation, utcnow
@@ -24,7 +24,7 @@ from app.schemas.invitation import (
     InvitationStatus,
     InvitationType,
 )
-from app.services.invitation_state import status_for_count
+from app.services.invitation_state import ensure_transition, status_for_count
 
 DRAFT_EXPIRE_DAYS = 14
 
@@ -237,6 +237,63 @@ def join_invitation(
         row.updated_at = utcnow()
         db.flush()
         return _to_out(row), None
+
+
+def transition_status(
+    invitation_id: int, target: InvitationStatus, user_id: int
+) -> InvitationOut:
+    """修改邀约状态（issue #88）。
+
+    在同一个行锁事务内完成：存在性 → 发布者权限 → 状态机流转 → 人数一致性，
+    任一步不满足直接抛业务异常，数据库记录保持不变。
+
+    Raises:
+        BusinessException: 42001 不存在、42007 非发布者、42005 非法流转。
+    """
+    with _session() as db:
+        row = db.scalar(
+            select(Invitation).where(Invitation.id == invitation_id).with_for_update()
+        )
+        if row is None:
+            raise BusinessException(
+                ErrorCode.INVITATION_NOT_FOUND, "邀约不存在或已被删除"
+            )
+        if row.publisher_id != user_id:
+            raise BusinessException(
+                ErrorCode.NOT_PUBLISHER, "只有发布者可以修改邀约状态"
+            )
+
+        current = InvitationStatus(row.status)
+        ensure_transition(current, target)
+
+        # 人数与状态必须自洽：未满不能手动置为已满，满员也不能改回招募中
+        if target == InvitationStatus.FULL and row.current_count < row.max_count:
+            raise BusinessException(
+                ErrorCode.ILLEGAL_TRANSITION,
+                f"当前仅 {row.current_count}/{row.max_count} 人，报名未满不能设为已满",
+                data={
+                    "from": current.value,
+                    "to": target.value,
+                    "current_count": row.current_count,
+                    "max_count": row.max_count,
+                },
+            )
+        if target == InvitationStatus.RECRUITING and row.current_count >= row.max_count:
+            raise BusinessException(
+                ErrorCode.ILLEGAL_TRANSITION,
+                f"当前已 {row.current_count}/{row.max_count} 人，人满不能改回招募中",
+                data={
+                    "from": current.value,
+                    "to": target.value,
+                    "current_count": row.current_count,
+                    "max_count": row.max_count,
+                },
+            )
+
+        row.status = target.value
+        row.updated_at = utcnow()
+        db.flush()
+        return _to_out(row)
 
 
 # ---------- 草稿 ----------
