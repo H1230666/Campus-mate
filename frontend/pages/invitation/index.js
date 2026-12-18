@@ -1,4 +1,5 @@
 const api = require('../../utils/api')
+const squareApi = require('../../utils/square-api')
 
 const TYPE_LABELS = {
   study: '学习',
@@ -11,7 +12,8 @@ const TYPE_LABELS = {
 const STATUS_LABELS = {
   recruiting: '招募中',
   full: '已满',
-  finished: '已结束'
+  finished: '已结束',
+  canceled: '已取消'
 }
 
 function pad(value) {
@@ -35,48 +37,69 @@ Page({
     loading: true,
     actionLoading: false,
     error: false,
-    notFound: false
+    notFound: false,
+    errorMessage: ''
   },
 
   onLoad(options) {
-    this.invitationId = options.id
+    const raw = String((options || {}).id || '')
+    this.validId = /^[1-9]\d{0,9}$/.test(raw) && Number(raw) <= 2147483647
+    if (!this.validId) {
+      this.setData({ loading: false, notFound: true })
+      return
+    }
+    this.invitationId = Number(raw)
     this.fetchDetail()
+  },
+
+  onUnload() {
+    this.disposed = true
+    this.sequence = (this.sequence || 0) + 1
   },
 
   onShow() {
     // 从登录页返回时刷新“是否已加入”状态
-    if (this.invitationId && this.data.detail) {
+    if (this.invitationId && this.validId && this.data.detail) {
       this.fetchDetail()
     }
   },
 
   fetchDetail() {
-    this.setData({ loading: true, error: false, notFound: false })
-    api
-      .request(`/api/invitations/${this.invitationId}`)
+    if (!this.validId || this.disposed) return
+    const seq = (this.sequence = (this.sequence || 0) + 1)
+    this.setData({ loading: true, error: false, notFound: false, errorMessage: '' })
+    squareApi
+      .getDetail(this.invitationId)
       .then((detail) => {
+        if (seq !== this.sequence || this.disposed) return
         const participants = detail.participants || []
+        const joined = !!detail.joined
         this.setData({
           detail: {
             ...detail,
             typeLabel: TYPE_LABELS[detail.type] || detail.type,
             statusLabel: STATUS_LABELS[detail.status] || detail.status,
+            stateClass: `status-${detail.status}`,
             startTimeText: formatDateTime(detail.start_time)
           },
           participants,
-          joined: !!detail.joined,
-          canJoin: !detail.joined && detail.status === 'recruiting',
-          canLeave:
-            !detail.joined ? false : detail.status !== 'finished',
+          joined,
+          canJoin: !joined && detail.can_join !== false && detail.status === 'recruiting',
+          canLeave: joined && detail.status !== 'finished',
           loading: false
         })
       })
       .catch((res) => {
-        const notFound = !!(res && res.statusCode === 404)
+        if (seq !== this.sequence || this.disposed) return
+        const statusCode = res && res.statusCode
+        const notFound = statusCode === 404 || statusCode === 422
         this.setData({
           loading: false,
           notFound,
-          error: !notFound
+          error: !notFound,
+          errorMessage: notFound
+            ? '邀约不存在或已下线，请从广场重新选择'
+            : (res && res.message) || '详情加载失败，请重试'
         })
       })
   },

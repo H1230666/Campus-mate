@@ -1,3 +1,4 @@
+const session = require('./session')
 // frontend/utils/request.js
 const baseUrl = "http://127.0.0.1:8000"; // 后端接口地址，上线改成真实地址
 
@@ -37,6 +38,7 @@ const resolveMessage = (body, fallback) => {
 };
 
 const request = (options) => {
+  const token = wx.getStorageSync("token")
   return new Promise((resolve, reject) => {
     wx.request({
       url: baseUrl + options.url,
@@ -44,13 +46,13 @@ const request = (options) => {
       data: options.data || {},
       header: {
         "content-type": "application/json",
-        "Authorization": wx.getStorageSync("token") || ""
+        "Authorization": token ? "Bearer " + token : ""
       },
       success: (res) => {
         const body = res.data || {};
         if (res.statusCode >= 200 && res.statusCode < 300) {
-          // 捕获后端业务错误码
-          if (body.code !== 0) {
+          // 捕获后端业务错误码（兼容 code=0 与历史接口的 code=200）
+          if (body.code !== 0 && body.code !== 200) {
             showToast(resolveMessage(body, "业务请求异常"));
             reject(body);
             return;
@@ -59,6 +61,7 @@ const request = (options) => {
           return;
         }
         if (res.statusCode === 401) {
+          session.unauthorized(token);
           showToast(resolveMessage(body, "登录已失效，请重新登录"));
           wx.navigateTo({ url: "/pages/login/login" });
           reject(body);
