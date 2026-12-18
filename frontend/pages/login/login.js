@@ -1,7 +1,5 @@
+const session = require('../../utils/session')
 const app = getApp()
-
-// 个人主页（v0.2.0 上线，未创建时跳转失败有兜底提示）
-const PROFILE_PAGE = "/pages/profile/index"
 
 function toast(title) {
   wx.showToast({ title, icon: "none" })
@@ -111,18 +109,6 @@ Page({
       return
     }
 
-    // 保存统一的 JWT 登录凭证
-    wx.setStorageSync("token", token)
-
-    wx.showToast({ title: "登录成功" })
-
-    wx.navigateTo({
-      url: PROFILE_PAGE,
-
-      fail: () => {
-        // 个人主页尚未创建时不阻塞登录流程
-        toast("登录成功，个人主页将在 v0.2.0 上线")
-      }
-    })
+    session.resume(token)
   }
 })
