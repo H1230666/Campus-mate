@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models.invitation import Invitation
+from app.models.invitation import Invitation, InvitationParticipant
 
 
 def _created_at(days_ago: int, hour: int) -> datetime:
@@ -15,6 +15,31 @@ def _created_at(days_ago: int, hour: int) -> datetime:
     if candidate > now:
         candidate -= timedelta(days=1)
     return candidate
+
+
+#: 演示邀约的报名成员（不含发布者）。
+#: 人数口径：current_count 包含发布者，所以这里的人数 = current_count - 1。
+#: 例如 id=1 的 current_count=2，就补 1 条参与者记录，保证详情页“人数”与
+#: “参与者列表”自洽（评审 #103 指出的种子数据不一致问题）。
+DEMO_PARTICIPANTS: dict[int, list[int]] = {
+    1: [201],
+    2: [202, 203, 204],
+    4: [205, 206],
+    5: [207, 208, 209, 210],
+    6: [211],
+    7: [212],
+}
+
+
+def _add_demo_participants(db: Session) -> None:
+    """只为本次新建的演示邀约补参与者；不提交，由调用方统一提交。
+
+    评审 #103 指出：原实现只判断参与者表是否为空，已有业务库启动时会把固定
+    演示 ID 写进真实数据。现在仅在新建演示邀约时调用，避免污染已有库。
+    """
+    for invitation_id, user_ids in DEMO_PARTICIPANTS.items():
+        for user_id in user_ids:
+            db.add(InvitationParticipant(invitation_id=invitation_id, user_id=user_id))
 
 
 def _start_in(*, days: int = 0, hours: int = 0) -> datetime:
@@ -30,7 +55,7 @@ def _start_ago(*, days: int = 0, hours: int = 0) -> datetime:
 
 
 def seed_demo_data(db: Session) -> None:
-    """空库时写入 8 条演示邀约；已有数据则跳过。"""
+    """空库时写入 8 条演示邀约及其参与者；已有数据时不做任何写入。"""
     total = db.scalar(select(func.count()).select_from(Invitation)) or 0
     if total > 0:
         return
@@ -70,4 +95,7 @@ def seed_demo_data(db: Session) -> None:
                 updated_at=item[10],
             )
         )
+    # 邀约与参与者必须在同一事务里提交：先 flush 让邀约落库，再补参与者。
+    db.flush()
+    _add_demo_participants(db)
     db.commit()

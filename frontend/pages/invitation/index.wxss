@@ -1,12 +1,125 @@
-.card { background: #fff; border-radius: 16rpx; padding: 28rpx; }
-.title { font-size: 36rpx; font-weight: 600; margin-bottom: 24rpx; overflow-wrap: anywhere; }
-.row { display: flex; justify-content: space-between; align-items: flex-start; gap: 24rpx; padding: 18rpx 0; border-bottom: 1rpx solid #eee; }
-.label { color: #777; flex-shrink: 0; }
-.value { text-align: right; min-width: 0; overflow-wrap: anywhere; }
-.desc { margin-top: 24rpx; color: #555; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
-.state { text-align: center; gap: 20rpx; color: #666; }
-.state-title { font-size: 32rpx; font-weight: 600; color: #333; }
-.state-banner { padding: 20rpx; border-radius: 12rpx; background: #e6f4ea; color: #1a7f37; display: flex; flex-direction: column; gap: 12rpx; line-height: 1.6; }
-.state-banner.full { background: #fff2cc; color: #88620d; }
-.state-banner.finished, .state-banner.canceled { background: #eee; color: #555; }
-.closed-hint { margin-top: 24rpx; padding: 20rpx; text-align: center; color: #777; background: #f4f6fa; border-radius: 8rpx; }
+.state {
+  padding: 80rpx 24rpx;
+  text-align: center;
+  color: #666;
+}
+
+.state-title {
+  display: block;
+  font-size: 32rpx;
+  font-weight: 600;
+  margin-bottom: 16rpx;
+  color: #333;
+}
+
+.state-banner {
+  display: flex;
+  gap: 12rpx;
+  align-items: center;
+  margin-bottom: 16rpx;
+  padding: 12rpx 20rpx;
+  border-radius: 12rpx;
+  font-size: 26rpx;
+  background-color: #f5f5f5;
+  color: #666;
+}
+
+.status-recruiting {
+  background-color: #e8f7ee;
+  color: #1f9254;
+}
+
+.status-full {
+  background-color: #fff4e5;
+  color: #b26a00;
+}
+
+.status-finished,
+.status-canceled {
+  background-color: #f2f2f2;
+  color: #888;
+}
+
+.closed-hint {
+  margin-top: 16rpx;
+  color: #999;
+  font-size: 26rpx;
+}
+
+.card {
+  background-color: #fff;
+  border-radius: 16rpx;
+  padding: 28rpx;
+}
+
+.title {
+  font-size: 36rpx;
+  font-weight: 600;
+  margin-bottom: 24rpx;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid #f0f0f0;
+}
+
+.label {
+  color: #999;
+}
+
+.desc {
+  margin-top: 24rpx;
+  color: #555;
+  line-height: 1.6;
+}
+
+.section {
+  margin-top: 24rpx;
+}
+
+.section-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  margin-bottom: 12rpx;
+}
+
+.empty {
+  color: #999;
+  padding: 12rpx 0;
+}
+
+.participant {
+  display: flex;
+  justify-content: space-between;
+  padding: 12rpx 0;
+  border-bottom: 1rpx solid #f0f0f0;
+}
+
+.joined-at {
+  color: #999;
+  font-size: 24rpx;
+}
+
+.actions {
+  margin-top: 32rpx;
+}
+
+.primary {
+  background-color: #ff6b9d;
+  color: #fff;
+}
+
+.danger {
+  background-color: #fff;
+  color: #ff4d4f;
+  border: 1rpx solid #ff4d4f;
+}
+
+.tip {
+  margin-top: 16rpx;
+  text-align: center;
+  color: #999;
+  font-size: 26rpx;
+}

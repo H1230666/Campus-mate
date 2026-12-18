@@ -6,7 +6,7 @@ from app.core.exception_handler import register_exception_handler
 from app.db.seed import seed_demo_data
 from app.db.session import SessionLocal, init_db
 from app.repositories.invitation_repo import cleanup_expired_drafts
-from app.routers import draft, join, publish, square, user
+from app.routers import draft, join, publish, square, status, user
 
 # 启动即建表并写入演示数据：MySQL 下首次启动即可用，SQLite 下零配置
 init_db()
@@ -26,6 +26,7 @@ app.include_router(publish.router)
 app.include_router(draft.router)
 app.include_router(square.router)
 app.include_router(join.router)
+app.include_router(status.router)
 app.include_router(user.router)
 
 
