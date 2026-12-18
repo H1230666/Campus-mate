@@ -1,0 +1,46 @@
+name: Square MySQL verification
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'backend/app/repositories/square_repo.py'
+      - 'backend/app/routers/square.py'
+      - 'backend/app/services/square_service.py'
+      - 'backend/app/schemas/square.py'
+      - 'backend/tools/verify_square_database.py'
+      - '.github/workflows/square-mysql.yml'
+
+jobs:
+  mysql:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-local-only-password
+          MYSQL_DATABASE: campus_square_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-local-only-password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Verify persistence, pagination and filters on MySQL
+        working-directory: backend
+        env:
+          DATABASE_URL: mysql+pymysql://root:ci-local-only-password@127.0.0.1:3306/campus_square_test?charset=utf8mb4
+        run: python tools/verify_square_database.py --mysql --output verification-mysql.json
+      - name: Upload verification result
+        uses: actions/upload-artifact@v4
+        with:
+          name: square-mysql-verification
+          path: backend/verification-mysql.json
