@@ -41,6 +41,12 @@ function createHarness(api, timers) {
     pageScrollTo() {}
   }
 
+  const session = { exports: {} }
+  wx.base64ToArrayBuffer = value => Uint8Array.from(Buffer.from(value, 'base64')).buffer
+  vm.runInNewContext(
+    fs.readFileSync(path.join(__dirname, '..', 'utils', 'session.js'), 'utf8'),
+    { module: session, wx }
+  )
   let pageConfig
   const sandbox = {
     Page(config) {
@@ -48,6 +54,7 @@ function createHarness(api, timers) {
     },
     wx,
     require(modulePath) {
+      if (modulePath === '../../utils/session') return session.exports
       if (modulePath === '../../utils/api') return api
       throw new Error(`unexpected require: ${modulePath}`)
     },
@@ -154,4 +161,25 @@ test('发布成功后清除本地保存定时器，不再写回已发布内容',
   // 即使外部又触发一次持久化，published 标记也会阻止写回
   page.persistLocalDraft()
   assert.equal(storage.publish_draft_test, undefined)
+})
+
+test('发布页按登录账号区分本地草稿，不读取 guest 或其他账号内容', async () => {
+  const {page, storage} = createHarness({requestAsUser: async () => null}, createTimers())
+  const token = sub => {
+    const payload = {sub, type: 'user_id', exp: Math.floor(Date.now() / 1000) + 600}
+    return 'h.' + Buffer.from(JSON.stringify(payload)).toString('base64url') + '.s'
+  }
+  storage.publish_draft_guest = {form: {title: 'guest'}}
+  storage.token = token('7')
+  page.onLoad({})
+  assert.equal(page.draftKey, 'publish_draft_7')
+  assert.equal(page.data.form.title, '')
+  page.data.form.title = 'A的草稿'
+  page.onUnload()
+  assert.equal(storage.publish_draft_7.form.title, 'A的草稿')
+  const second = createHarness({requestAsUser: async () => null}, createTimers())
+  Object.assign(second.storage, storage, {token: token('8')})
+  second.page.onLoad({})
+  assert.equal(second.page.draftKey, 'publish_draft_8')
+  assert.equal(second.page.data.form.title, '')
 })

@@ -1,11 +1,12 @@
+const session = require('../../utils/session')
 // 个人主页：校验登录态并展示用户信息
-const API_BASE = "http://127.0.0.1:8000"
+const API_BASE = getApp().globalData.apiBaseUrl
 
 function toast(title) {
   wx.showToast({ title, icon: "none" })
 }
 
-Page({
+Page(session.protect({
   data: {
     username: "",
     nickname: "",
@@ -24,7 +25,7 @@ Page({
   loadProfile() {
     const token = wx.getStorageSync("token")
     if (!token) {
-      wx.redirectTo({ url: "/pages/login/login" })
+      session.redirect(this, false)
       return
     }
     wx.request({
@@ -32,11 +33,7 @@ Page({
       method: "GET",
       header: { Authorization: "Bearer " + token },
       success: res => {
-        if (res.statusCode === 401) {
-          wx.removeStorageSync("token")
-          wx.redirectTo({ url: "/pages/login/login" })
-          return
-        }
+        if (res.statusCode === 401) return session.unauthorized(token)
         const body = res.data || {}
         if (body.code === 200) {
           const d = body.data || {}
@@ -86,10 +83,7 @@ Page({
       data: {nickname, avatar: avatar || null},
       success: res => {
         if (token !== wx.getStorageSync("token")) return
-        if (res.statusCode === 401) {
-          wx.removeStorageSync("token")
-          return this.loadProfile()
-        }
+        if (res.statusCode === 401) return session.unauthorized(token)
         const body = res.data || {}
         if (body.code !== 200 || !body.data) return toast(body.msg || "修改失败")
         this.setData({nickname: body.data.nickname, avatar: body.data.avatar || "", editing: false})
@@ -101,7 +95,8 @@ Page({
   },
 
   logout() {
+    wx.removeStorageSync("userId")
     wx.removeStorageSync("token")
     wx.reLaunch({ url: "/pages/login/login" })
   }
-})
+}))
