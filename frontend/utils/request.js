@@ -61,9 +61,10 @@ const request = (options) => {
           return;
         }
         if (res.statusCode === 401) {
+          // 统一交给 session.unauthorized：只校验“仍是当前令牌”才跳登录页，
+          // 自身带防重复跳转和一次性提示，避免与这里重复 toast / 重复 navigateTo，
+          // 也避免旧请求的 401 把用户重新登录后的新会话带回登录页。
           session.unauthorized(token);
-          showToast(resolveMessage(body, "登录已失效，请重新登录"));
-          wx.navigateTo({ url: "/pages/login/login" });
           reject(body);
           return;
         }
