@@ -12,7 +12,7 @@ import os
 from collections.abc import Generator
 from pathlib import Path
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -48,13 +48,25 @@ _engine_kwargs: dict = {"pool_pre_ping": True, "future": True}
 if DATABASE_URL == "sqlite://":
     # 内存库：所有会话共享同一个连接，测试里才能看到彼此的数据
     _engine_kwargs.update(
-        connect_args={"check_same_thread": False},
+        connect_args={"check_same_thread": False, "timeout": 30},
         poolclass=StaticPool,
     )
 elif DATABASE_URL.startswith("sqlite"):
-    _engine_kwargs.update(connect_args={"check_same_thread": False})
+    # 文件库：并发写入时用 busy_timeout 排队等待，而不是立刻抛 database is locked
+    _engine_kwargs.update(connect_args={"check_same_thread": False, "timeout": 30})
 
 engine = create_engine(DATABASE_URL, **_engine_kwargs)
+
+if DATABASE_URL.startswith("sqlite"):
+
+    @event.listens_for(engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, _record) -> None:
+        """SQLite 并发写保护：拿不到写锁时最多等待 30s，超时才报错。"""
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA busy_timeout=30000")
+        cursor.close()
+
+
 SessionLocal = sessionmaker(
     bind=engine,
     class_=Session,

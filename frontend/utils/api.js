@@ -27,14 +27,20 @@ function request(path, data, options) {
   })
 }
 
+/**
+ * 带登录身份的写请求。
+ * 未登录时走统一 toast 队列提示并跳登录页，不再静默回退到固定账号；
+ * 业务错误（409/403 等）由页面自行 toast，避免重复提示。
+ */
 function requestAsUser(path, data, options = {}) {
   const token = session.currentToken()
   if (!token) {
+    // session.redirect 内部已做防重复跳转并提示一次，这里不再重复 toast
     session.redirect(undefined, !!wx.getStorageSync('token'))
-    return Promise.reject({statusCode: 401, data: {message: '请重新登录'}})
+    return Promise.reject({ statusCode: 401, data: { code: 40101, msg: '未登录，请先登录' } })
   }
-  const header = Object.assign({}, options.header, {Authorization: 'Bearer ' + token})
-  return request(path, data, Object.assign({}, options, {header}))
+  const header = Object.assign({}, options.header, { Authorization: 'Bearer ' + token })
+  return request(path, data, Object.assign({}, options, { header }))
 }
 
 module.exports = { request, requestAsUser }

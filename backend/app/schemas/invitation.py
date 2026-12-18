@@ -21,10 +21,15 @@ class InvitationType(str, Enum):
 
 
 class InvitationStatus(str, Enum):
-    """邀约状态：招募中 / 已满。"""
+    """邀约状态：招募中 / 已满 / 已结束。
+
+    ``finished`` 为终态：活动时间已到、已过期或发布者手动结束，
+    不允许再加入，也不允许再流转回招募状态（issue #69 / #90）。
+    """
 
     RECRUITING = "recruiting"
     FULL = "full"
+    FINISHED = "finished"
 
 
 class InvitationOut(BaseModel):
@@ -58,6 +63,38 @@ class InvitationListResponse(BaseModel):
     page: int
     page_size: int
     list: list[InvitationOut]
+
+
+class InvitationStatusUpdate(BaseModel):
+    """修改邀约状态请求体（issue #88）。
+
+    只允许发布者提交，且目标状态必须落在状态机允许的流转内。
+    """
+
+    status: InvitationStatus
+
+
+class ParticipantOut(BaseModel):
+    """参与者记录：只暴露用户 id 与加入时间，不泄露手机号等资料。"""
+
+    user_id: int
+    joined_at: datetime
+
+
+class InvitationDetailOut(InvitationOut):
+    """邀约详情（issue #70 / #103）。
+
+    人数口径：
+
+    - ``current_count`` **包含发布者**，发布即为 1；
+    - ``participants`` 只列报名加入的成员，不含发布者；
+    - 因此恒有 ``current_count == participant_count + 1``，
+      ``joined`` 表示当前查看者（含发布者）是否已在邀约中。
+    """
+
+    participants: list[ParticipantOut] = Field(default_factory=list)
+    participant_count: int = Field(default=0, ge=0)
+    joined: bool = False
 
 
 # ---------- 发布与草稿（issue #5 / #6） ----------

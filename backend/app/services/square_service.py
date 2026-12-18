@@ -12,6 +12,7 @@ from app.core.security import SECRET_KEY
 from app.repositories import square_repo
 from app.schemas.invitation import InvitationStatus, InvitationType
 from app.schemas.square import InvitationDetail, SquareItem, SquarePage
+from app.services.expiry_service import expire_due_invitations
 
 CURSOR_TTL_SECONDS = 1800
 
@@ -79,6 +80,8 @@ def list_invitations(
     start_to: datetime | None = None,
     cursor: str | None = None,
 ) -> SquarePage:
+    # 先结束到期邀约，避免广场继续展示“招募中”的过期活动（issue #90）
+    expire_due_invitations()
     key = _filter_key(inv_type, inv_status, start_from, start_to, page_size)
     decoded = _decode_cursor(cursor, key) if cursor else None
     now = datetime.now(UTC)
