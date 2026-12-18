@@ -1,5 +1,4 @@
 const session = require('./session')
-const { showToast } = require('./toast')
 const app = getApp()
 
 function request(path, data, options) {
@@ -36,7 +35,7 @@ function request(path, data, options) {
 function requestAsUser(path, data, options = {}) {
   const token = session.currentToken()
   if (!token) {
-    showToast('请先登录后再操作')
+    // session.redirect 内部已做防重复跳转并提示一次，这里不再重复 toast
     session.redirect(undefined, !!wx.getStorageSync('token'))
     return Promise.reject({ statusCode: 401, data: { code: 40101, msg: '未登录，请先登录' } })
   }
