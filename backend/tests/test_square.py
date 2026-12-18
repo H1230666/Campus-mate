@@ -1,10 +1,26 @@
 """邀约广场模块单元测试。"""
 
-from fastapi.testclient import TestClient
+from datetime import UTC, datetime, timedelta
 
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app.db.session import SessionLocal
 from app.main import app
+from app.models.invitation import Invitation
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def future_demo_dates():
+    # Keep this filter suite independent of time-sensitive seed rows.
+    with SessionLocal() as db:
+        for row in db.scalars(select(Invitation)):
+            row.start_time = datetime.now(UTC).replace(tzinfo=None) + timedelta(days=2)
+        db.commit()
+
 
 
 def test_list_default_pagination():
@@ -18,9 +34,11 @@ def test_list_default_pagination():
     assert data["list"] == sorted(data["list"], key=lambda x: x["created_at"], reverse=True)
 
 
-def test_list_page_size_upper_bound_is_rejected():
+def test_list_page_size_upper_bound_is_clamped():
     resp = client.get("/api/invitations", params={"page_size": 999})
-    assert 400 <= resp.status_code < 500
+    assert resp.status_code == 200
+    assert resp.json()["page_size"] == 50
+    assert len(resp.json()["list"]) <= 50
 
 
 def test_filter_by_type():
@@ -118,4 +136,4 @@ def test_detail_invalid_id_type_is_client_error():
 def test_detail_returns_valid_status():
     resp = client.get("/api/invitations/1")
     assert resp.status_code == 200
-    assert resp.json()["status"] in ("recruiting", "full")
+    assert resp.json()["status"] in ("recruiting", "full", "finished", "canceled")

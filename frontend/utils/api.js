@@ -1,3 +1,4 @@
+const session = require('./session')
 const app = getApp()
 
 function request(path, data, options) {
@@ -12,6 +13,7 @@ function request(path, data, options) {
       method,
       header,
       success(res) {
+        if (res.statusCode === 401 && header.Authorization) session.unauthorized(header.Authorization.slice(7))
         if (res.statusCode >= 200 && res.statusCode < 300) {
           resolve(res.data)
         } else {
@@ -25,25 +27,14 @@ function request(path, data, options) {
   })
 }
 
-/**
- * 带临时登录身份的请求。
- * 登录接口（issue #2）合入前，用本地缓存 userId + X-User-Id 请求头模拟登录态；
- * 合入后改为携带 Authorization: Bearer <token> 即可，本文件是唯一改动点。
- *
- * 注意：没有 userId 时不再静默回退到 1，否则所有未登录用户都会写进同一个账号。
- */
-function requestAsUser(path, data, options) {
-  const userId = wx.getStorageSync('userId')
-  if (!userId) {
-    wx.showToast({ title: '请先登录后再操作', icon: 'none' })
-    return Promise.reject({
-      statusCode: 401,
-      data: { code: 40101, message: '未登录，请先登录' }
-    })
+function requestAsUser(path, data, options = {}) {
+  const token = session.currentToken()
+  if (!token) {
+    session.redirect(undefined, !!wx.getStorageSync('token'))
+    return Promise.reject({statusCode: 401, data: {message: '请重新登录'}})
   }
-  const opts = options || {}
-  const header = Object.assign({ 'X-User-Id': String(userId) }, opts.header || {})
-  return request(path, data, Object.assign({}, opts, { header }))
+  const header = Object.assign({}, options.header, {Authorization: 'Bearer ' + token})
+  return request(path, data, Object.assign({}, options, {header}))
 }
 
 module.exports = { request, requestAsUser }

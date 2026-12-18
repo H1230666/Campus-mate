@@ -1,35 +1,40 @@
-"""登录态依赖。
-
-Alpha 阶段登录接口（issue #2）尚未合入，这里先用 ``X-User-Id`` 请求头
-作为临时身份来源，保证发布/草稿接口可以独立开发与联调。
-
-⚠️ TODO(#2): 登录接口合入后，本函数必须改为解析
-``Authorization: Bearer <token>`` 并返回真实 user_id，随后删除 X-User-Id 分支。
-在此之前，非 dev/test 环境会直接拒绝该头，避免可伪造身份被带上生产。
-"""
+"""业务接口使用用户 JWT，历史测试夹具仅在 test 下允许。"""
 
 import os
 
-from fastapi import Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException
+from sqlalchemy.orm import Session
 
-APP_ENV = os.getenv("APP_ENV", "dev").strip().lower()
+from app.core.security import get_current_user_id as decode_user_id
+from app.db.session import get_db
+from app.repositories.user_repo import get_user_by_id
 
 
-def get_current_user_id(
+async def get_current_user_id(
+    authorization: str | None = Header(default=None),
     x_user_id: int | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
 ) -> int:
-    """从请求头取当前用户 id；缺失或非法时返回 401。
+    if authorization is None and os.getenv("APP_ENV") == "test" and x_user_id and x_user_id > 0:
+        return x_user_id
+    if not authorization:
+        raise HTTPException(status_code=401, detail="未登录，请先登录")
+    user_id = await decode_user_id(authorization)
+    user = get_user_by_id(db, user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=401, detail="请重新登录")
+    return user_id
 
-    仅 dev/test 环境可用，其余环境返回 501，等待 #2 的 Bearer Token 接入。
-    """
-    if APP_ENV not in ("dev", "test"):
-        raise HTTPException(
-            status_code=status.HTTP_501_NOT_IMPLEMENTED,
-            detail="X-User-Id 仅开发环境可用，请使用 Authorization: Bearer <token>",
-        )
-    if x_user_id is None or x_user_id <= 0:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="未登录：缺少有效的 X-User-Id",
-        )
-    return x_user_id
+
+async def get_optional_user_id(
+    authorization: str | None = Header(default=None),
+    x_user_id: int | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> int | None:
+    """公开详情沿用主线账号校验；未登录或账号失效时仍可匿名查看。"""
+    try:
+        return await get_current_user_id(authorization, x_user_id, db)
+    except HTTPException as exc:
+        if exc.status_code != 401:
+            raise
+        return None
