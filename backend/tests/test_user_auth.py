@@ -317,3 +317,22 @@ def test_avatar_roundtrip(client):
         assert payload.items() <= data.items()
     r = client.put("/api/user/info", headers=headers, json={"avatar": "javascript:bad"})
     assert r.status_code in (400, 422)
+
+
+def test_business_route_uses_bearer(client, monkeypatch):
+    monkeypatch.setenv("APP_ENV", "dev")
+    register_user(client)
+    token = login_user(client).json()["data"]["access_token"]
+    url = "/api/invitations/draft"
+    assert client.get(url, headers={"X-User-Id": "1"}).status_code == 401
+    assert client.get(url, headers={"Authorization": "Bearer " + token}).status_code == 200
+    assert client.get(url, headers={"Authorization": "Bearer invalid"}).status_code == 401
+
+
+def test_reject_old_identity_and_private_input(client):
+    from app.core.security import create_access_token
+
+    headers = {"Authorization": "Bearer " + create_access_token("1", token_type="openid")}
+    assert client.get("/api/user/info", headers=headers).status_code == 401
+    r = client.post("/api/user/register", json={"username": "a", "password": "xy123"})
+    assert r.status_code == 422 and "xy123" not in r.text
