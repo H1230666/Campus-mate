@@ -1,5 +1,27 @@
 # Changelog
 
+## [Unreleased] - v0.2-beta（D 组邀约状态机专项）
+
+### Added
+- **#69 状态机落库**：邀约状态补全 `recruiting / full / finished` 三态，新增状态机模块统一定义合法流转；报名走 `SELECT ... FOR UPDATE` 行锁 + 条件更新，满员自动置 `full`，并发不超员
+- **#70 加入 / 退出**：新增 `invitation_participant` 参与者表（唯一约束防重复加入）、`POST /api/invitations/{id}/join`、`POST /api/invitations/{id}/leave`、`GET /api/invitations/{id}/participants`；详情返回 `participants / participant_count / joined`；小程序详情页新增加入 / 退出按钮与参与者列表
+- **#72 全局错误码**：补齐 42001–42007 邀约业务错误码，`BusinessException` 支持 `data / headers`，HTTP 异常保留 `Allow`、`WWW-Authenticate`；前端按错误码兜底中文提示
+- **#88 状态边界**：新增 `PATCH /api/invitations/{id}/status`，仅发布者可改；未满不得置 `full`、人满不得改回 `recruiting`，`finished` 为终态
+- **#90 过期自动结束**：启动扫描 + 后台定时扫描 + 报名单条校验 + 广场加载前扫描，四层兜底；到期邀约置为 `finished` 并拒绝报名
+- **#87 toast 队列**：新增 `frontend/utils/toast.js`，串行展示、最多排队 2 条、1 秒内同文案去重
+- **#89 回归测试**：新增状态流转、并发、加入退出、过期、异常体、端到端闭环用例
+
+### Changed
+- 人数口径统一：`current_count` 含发布者，`participants` 不含发布者，恒有 `current_count == participant_count + 1`；种子数据按此口径补齐参与者
+- 鉴权收口：带 `Authorization: Bearer <token>` 时严格校验 JWT，未带头时仅 dev/test 兼容 `X-User-Id`
+- 满员报名的 HTTP 状态由 400 改为 409（错误码 42002）
+
+### Fixed
+- 修复 `_naive_utc` 把数据库中的 naive UTC 当服务器本地时区（CST+8）导致“未来邀约被判为已过期”的问题
+- 修复种子邀约活动时间落在过去、启动即被过期任务结束的问题
+- 鉴权依赖回查账号状态：账号停用或已删除时旧 token 一律 401，停用账号不能再报名（评审 #103）
+- 种子演示参与者只在本次新建演示邀约时写入，已有业务数据的库不再被写入固定演示 ID（评审 #103）
+
 ## [v1.0.0] - 2026-12-13（进行中）
 
 ### Added
