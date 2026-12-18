@@ -15,14 +15,21 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import BusinessException, ErrorCode
 from app.db.seed import seed_demo_data
 from app.db.session import SessionLocal, engine
-from app.models.invitation import Draft, Invitation, utcnow
+from app.models.invitation import (
+    Draft,
+    Invitation,
+    InvitationParticipant,
+    utcnow,
+)
 from app.schemas.invitation import (
     InvitationCreate,
+    InvitationDetailOut,
     InvitationDraftIn,
     InvitationDraftOut,
     InvitationOut,
     InvitationStatus,
     InvitationType,
+    ParticipantOut,
 )
 from app.services.invitation_state import ensure_transition, status_for_count
 
@@ -109,9 +116,10 @@ def _assert_isolated_test_database() -> None:
 
 
 def reset_store() -> None:
-    """重置存储（测试专用）：清空邀约与草稿，并恢复演示数据。"""
+    """重置存储（测试专用）：清空邀约、参与者与草稿，并恢复演示数据。"""
     _assert_isolated_test_database()
     with _session() as db:
+        db.execute(delete(InvitationParticipant))
         db.execute(delete(Draft))
         db.execute(delete(Invitation))
         seed_demo_data(db)
@@ -244,11 +252,118 @@ def join_invitation(
         ):
             return _to_out(row), ErrorCode.INVITATION_FULL
 
+        joined = db.scalar(
+            select(InvitationParticipant).where(
+                InvitationParticipant.invitation_id == invitation_id,
+                InvitationParticipant.user_id == user_id,
+            )
+        )
+        if joined is not None:
+            return _to_out(row), ErrorCode.ALREADY_JOINED
+
+        db.add(
+            InvitationParticipant(invitation_id=invitation_id, user_id=user_id)
+        )
         row.current_count += 1
+        row.status = status_for_count(row.current_count, row.max_count).value
+        row.updated_at = utcnow()
+        try:
+            db.flush()
+        except IntegrityError:
+            # 同一用户并发重复提交：唯一约束兜底
+            raise BusinessException(
+                ErrorCode.ALREADY_JOINED, "你已经加入过该邀约"
+            ) from None
+        return _to_out(row), None
+
+
+def leave_invitation(
+    invitation_id: int, user_id: int
+) -> tuple[InvitationOut | None, ErrorCode | None]:
+    """退出邀约；返回 ``(邀约, 错误码)``。
+
+    与报名一样在行锁事务内更新人数与状态；已满的邀约有人退出后会自动回到
+    ``recruiting``（issue #70）。
+    """
+    with _session() as db:
+        row = db.scalar(
+            select(Invitation).where(Invitation.id == invitation_id).with_for_update()
+        )
+        if row is None:
+            return None, ErrorCode.INVITATION_NOT_FOUND
+        if row.publisher_id == user_id:
+            return _to_out(row), ErrorCode.NOT_PUBLISHER
+
+        if InvitationStatus(row.status) == InvitationStatus.FINISHED:
+            return _to_out(row), ErrorCode.INVITATION_FINISHED
+
+        participant = db.scalar(
+            select(InvitationParticipant).where(
+                InvitationParticipant.invitation_id == invitation_id,
+                InvitationParticipant.user_id == user_id,
+            )
+        )
+        if participant is None:
+            return _to_out(row), ErrorCode.NOT_JOINED
+
+        db.delete(participant)
+        row.current_count = max(1, row.current_count - 1)
         row.status = status_for_count(row.current_count, row.max_count).value
         row.updated_at = utcnow()
         db.flush()
         return _to_out(row), None
+
+
+def list_participants(invitation_id: int) -> list[ParticipantOut] | None:
+    """列出邀约的报名成员（不含发布者）；邀约不存在返回 ``None``。"""
+    with _session() as db:
+        if db.get(Invitation, invitation_id) is None:
+            return None
+        rows = db.scalars(
+            select(InvitationParticipant)
+            .where(InvitationParticipant.invitation_id == invitation_id)
+            .order_by(
+                InvitationParticipant.created_at.asc(),
+                InvitationParticipant.id.asc(),
+            )
+        ).all()
+        return [
+            ParticipantOut(user_id=row.user_id, joined_at=_utc(row.created_at))
+            for row in rows
+        ]
+
+
+def get_invitation_detail(
+    invitation_id: int, viewer_id: int | None = None
+) -> InvitationDetailOut | None:
+    """邀约详情：带上参与者列表与当前查看者是否已加入。"""
+    with _session() as db:
+        row = db.get(Invitation, invitation_id)
+        if row is None:
+            return None
+
+        participants = [
+            ParticipantOut(user_id=item.user_id, joined_at=_utc(item.created_at))
+            for item in db.scalars(
+                select(InvitationParticipant)
+                .where(InvitationParticipant.invitation_id == invitation_id)
+                .order_by(
+                    InvitationParticipant.created_at.asc(),
+                    InvitationParticipant.id.asc(),
+                )
+            ).all()
+        ]
+        joined = viewer_id is not None and (
+            viewer_id == row.publisher_id
+            or any(item.user_id == viewer_id for item in participants)
+        )
+        base = _to_out(row)
+        return InvitationDetailOut(
+            **base.model_dump(),
+            participants=participants,
+            participant_count=len(participants),
+            joined=joined,
+        )
 
 
 def transition_status(

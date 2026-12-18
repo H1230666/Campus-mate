@@ -65,3 +65,26 @@ class Draft(Base):
     updated_at = Column(
         DateTime, nullable=False, default=utcnow, onupdate=utcnow, index=True, comment="更新时间"
     )
+
+
+class InvitationParticipant(Base):
+    """邀约参与者表（issue #70）。
+
+    只记录“报名加入”的成员，**不含发布者**：
+    发布者创建邀约时已计入 ``invitation.current_count = 1``，
+    所以恒有 ``current_count == 参与者行数 + 1``。
+    唯一约束保证同一用户不会重复加入同一条邀约。
+    """
+
+    __tablename__ = "invitation_participant"
+
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="主键 id")
+    invitation_id = Column(Integer, nullable=False, index=True, comment="邀约 id")
+    user_id = Column(Integer, nullable=False, index=True, comment="参与者 id")
+    created_at = Column(DateTime, nullable=False, default=utcnow, comment="加入时间")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "invitation_id", "user_id", name="uq_invitation_participant"
+        ),
+    )

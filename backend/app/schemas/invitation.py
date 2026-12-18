@@ -74,6 +74,29 @@ class InvitationStatusUpdate(BaseModel):
     status: InvitationStatus
 
 
+class ParticipantOut(BaseModel):
+    """参与者记录：只暴露用户 id 与加入时间，不泄露手机号等资料。"""
+
+    user_id: int
+    joined_at: datetime
+
+
+class InvitationDetailOut(InvitationOut):
+    """邀约详情（issue #70 / #103）。
+
+    人数口径：
+
+    - ``current_count`` **包含发布者**，发布即为 1；
+    - ``participants`` 只列报名加入的成员，不含发布者；
+    - 因此恒有 ``current_count == participant_count + 1``，
+      ``joined`` 表示当前查看者（含发布者）是否已在邀约中。
+    """
+
+    participants: list[ParticipantOut] = Field(default_factory=list)
+    participant_count: int = Field(default=0, ge=0)
+    joined: bool = False
+
+
 # ---------- 发布与草稿（issue #5 / #6） ----------
 
 TitleText = Annotated[
