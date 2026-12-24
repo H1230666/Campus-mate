@@ -133,6 +133,13 @@ def test_login_wrong_password(client):
     )
 
     assert response.status_code == 401
+    assert response.json()["msg"] == "密码错误"
+
+
+def test_missing_login_account(client):
+    response = login_user(client, username="absent_user")
+    assert response.status_code == 401
+    assert response.json()["msg"] == "账号不存在"
 
 
 def test_user_info_without_token(client):
