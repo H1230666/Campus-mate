@@ -68,7 +68,6 @@ class UserUpdate(BaseModel):
     管理态字段（is_active 等）不在此暴露，避免普通用户自行解封/停用账号。
     """
 
-    model_config = ConfigDict(extra="forbid")
     # 完善资料页提交数组，数据库按逗号分隔保存。输入不得覆盖账号状态。
     interest_tags: list[str] | None = Field(default=None, max_length=5, exclude=True)
 
@@ -107,6 +106,12 @@ class UserUpdate(BaseModel):
         if not PHONE_PATTERN.fullmatch(v):
             raise ValueError("手机号格式不正确，应为 11 位且以 1 开头")
         return v
+
+
+class ProfileUpdateRequest(UserUpdate):
+    """HTTP 边界拒绝未知字段，内部 UserUpdate 仍按白名单提取资料。"""
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class AdminUserUpdate(UserUpdate):
