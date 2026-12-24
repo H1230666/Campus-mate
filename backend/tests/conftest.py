@@ -6,11 +6,12 @@ MySQL 验收由独立脚本显式执行。
 """
 
 import os
+import secrets
 from datetime import UTC, datetime, timedelta
 
 os.environ["APP_ENV"] = "test"
 os.environ["DATABASE_URL"] = "sqlite://"
-os.environ["AUTH_SECRET"] = "test-secret-key-0123456789abcdef"
+os.environ["AUTH_SECRET"] = secrets.token_urlsafe(48)
 
 import pytest  # noqa: E402
 

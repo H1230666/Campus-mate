@@ -336,3 +336,37 @@ def test_reject_old_identity_and_private_input(client):
     assert client.get("/api/user/info", headers=headers).status_code == 401
     r = client.post("/api/user/register", json={"username": "a", "password": "xy123"})
     assert r.status_code == 422 and "xy123" not in r.text
+
+
+def test_user_input_boundaries(client):
+    import secrets
+
+    credentials = {"username": "valid_1", "password": secrets.token_hex(10)}
+    for extra in ({"avatar": "invalid"}, {"is_active": True}, {"nickname": "  "}):
+        r = client.post("/api/user/register", json={**credentials, **extra})
+        assert r.status_code == 422 and credentials["password"] not in r.text
+    assert client.post("/api/user/login", json={**credentials, "username": "bad name"}).status_code == 422
+    assert wx_login(client, "  ").status_code == 422
+    register_user(client)
+    headers = {"Authorization": "Bearer " + login_user(client).json()["data"]["access_token"]}
+    for fields in ({"is_active": False}, {"interest_tags": [""]}, {"phone": "123"}):
+        assert client.put("/api/user/info", headers=headers, json=fields).status_code == 422
+    assert client.put("/api/user/info", headers=headers, json={}).status_code == 400
+    tags = {"interest_tags": ["阅读", "运动"]}
+    assert client.put("/api/user/info", headers=headers, json=tags).status_code == 200
+    assert client.get("/api/user/info", headers=headers).json()["data"]["interest_tags"] == tags["interest_tags"]
+    from app.models.user import User
+
+    with TestingSessionLocal() as db:
+        assert db.query(User).one().interest_tag == "阅读,运动"
+
+
+def test_secret_configuration(monkeypatch):
+    from app.core import security
+
+    monkeypatch.delenv("AUTH_SECRET", raising=False)
+    monkeypatch.setattr(security, "APP_ENV", "prod")
+    with pytest.raises(RuntimeError):
+        security._load_secret_key()
+    monkeypatch.setattr(security, "APP_ENV", "dev")
+    assert security._load_secret_key() != security._load_secret_key()
