@@ -3,7 +3,15 @@
 import re
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    computed_field,
+    field_validator,
+    model_validator,
+)
 
 from app.core.user_identity import PHONE_PATTERN, USERNAME_PATTERN, is_student_id
 
@@ -74,6 +82,18 @@ class UserUpdate(BaseModel):
     管理态字段（is_active 等）不在此暴露，避免普通用户自行解封/停用账号。
     """
 
+    # 完善资料页提交数组，数据库按逗号分隔保存。输入不得覆盖账号状态。
+    interest_tags: list[str] | None = Field(default=None, max_length=5, exclude=True)
+
+    @field_validator("interest_tags")
+    @classmethod
+    def validate_tags(cls, tags: list[str] | None) -> list[str]:
+        if tags is None or len(",".join(tags)) > 128:
+            raise ValueError("兴趣标签格式或长度不正确")
+        if any(not tag.strip() or "," in tag or "，" in tag for tag in tags):
+            raise ValueError("每项须为有效的单个标签")
+        return [tag.strip() for tag in tags]
+
     nickname: str | None = Field(default=None, max_length=32, description="昵称")
     phone: str | None = Field(default=None, description="手机号，11 位，1 开头")
     avatar: str | None = Field(default=None, max_length=255, description="头像链接")
@@ -110,6 +130,12 @@ class UserUpdate(BaseModel):
         return v
 
 
+class ProfileUpdateRequest(UserUpdate):
+    """HTTP 边界拒绝未知字段，内部 UserUpdate 仍按白名单提取资料。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class AdminUserUpdate(UserUpdate):
     """管理员修改用户入参：在自助字段基础上追加管理态字段。"""
 
@@ -129,6 +155,16 @@ class UserResponse(BaseModel):
     update_time: datetime
 
     model_config = {"from_attributes": True}
+
+    interest_tags: list[str] = Field(default_factory=list, validation_alias=AliasChoices("interest_tag", "interest_tags"))
+
+    @field_validator("interest_tags", mode="before")
+    @classmethod
+    def read_tags(cls, value):
+        """将数据库的标签字符串转换为小程序所需的数组。"""
+        if isinstance(value, str):
+            return [item for item in value.split(",") if item]
+        return value or []
 
     @computed_field
     @property

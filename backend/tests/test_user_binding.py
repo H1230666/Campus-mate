@@ -193,9 +193,11 @@ def test_legacy_account_and_numeric_username_collision(setup, monkeypatch):
 
 def test_login_rejects_ambiguous_or_missing_identifiers(setup):
     client, _ = setup
-    for extra in [{}, {"username": "legacy", "account": "000000000001"}]:
+    for extra in [{}, {"username": "legacy", "account": "000000000001"},
+                  {"account": "000000000001", "is_active": True}]:
         result = client.post("/api/user/login", json={"password": "test-only-123", **extra})
         assert result.status_code == 422
+    assert login(client, "000000000001", " test-only-123").status_code == 422
 
 
 def test_unique_conflict_after_precheck_rolls_back(setup, monkeypatch):

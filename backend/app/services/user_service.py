@@ -22,7 +22,7 @@ def register_user(db: Session, payload: UserCreate) -> User:
 
     # 不将学号/手机号直接作为用户名，避免对外展示时泄露隐私。
     username = payload.username or f"u_{secrets.token_hex(8)}"
-    if user_repo.get_user_by_username(db, username):
+    if user_repo.username_exists(db, username):
         raise BusinessException(
             ErrorCode.BAD_REQUEST,
             "用户名已存在",
@@ -74,17 +74,20 @@ def login_user(
     else:
         user = user_repo.get_user_by_username(db, username)
 
-    if user is None or not user.is_active:
+    if user is None:
+        raise BusinessException(ErrorCode.UNAUTHORIZED, "账号不存在")
+
+    if not user.is_active:
         raise BusinessException(
             ErrorCode.UNAUTHORIZED,
-            "用户名或密码错误",
+            "账号已停用",
         )
 
     # 验证密码
     if not password_hash.verify(password, user.password_hash):
         raise BusinessException(
             ErrorCode.UNAUTHORIZED,
-            "用户名或密码错误",
+            "密码错误",
         )
 
     # 使用数据库用户 ID 作为 JWT 身份标识
@@ -183,6 +186,11 @@ def update_user_profile(
 
     # 只更新请求中明确提供的字段
     update_data = payload.model_dump(exclude_unset=True)
+
+    if payload.interest_tags is not None:
+        update_data["interest_tag"] = ",".join(payload.interest_tags)
+    if not update_data:
+        raise BusinessException(ErrorCode.BAD_REQUEST, "请至少填写一项资料")
 
     if "nickname" in update_data and update_data["nickname"] is None:
         raise BusinessException(ErrorCode.BAD_REQUEST, "昵称不能为空")

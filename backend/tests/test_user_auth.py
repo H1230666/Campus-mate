@@ -137,6 +137,13 @@ def test_login_wrong_password(client):
     )
 
     assert response.status_code == 401
+    assert response.json()["msg"] == "密码错误"
+
+
+def test_missing_login_account(client):
+    response = login_user(client, username="absent_user")
+    assert response.status_code == 401
+    assert response.json()["msg"] == "账号不存在"
 
 
 def test_user_info_without_token(client):
@@ -310,6 +317,69 @@ def test_profile_invalid_name(client, name):
     assert client.get("/api/user/info", headers=headers).json()["data"]["nickname"] == "测试用户"
 
 
+def test_registration_login_and_partial_edit(client):
+    """注册、登录和后续读写应始终指向同一账号，局部编辑不能抹掉其他字段。"""
+    created = register_user(client)
+    assert created.status_code == 200
+    login = login_user(client)
+    assert login.status_code == 200
+    session = login.json()["data"]
+    assert session["user"]["id"] == created.json()["data"]["id"]
+    headers = {"Authorization": "Bearer " + session["access_token"]}
+    path = "/api/user/info"
+    # #125 已绑定手机号不可通过普通资料接口重写；修改昵称/兴趣不应影响绑定。
+    assert client.put(path, headers=headers, json={"phone": "13800138000"}).status_code == 400
+    assert client.put(path, headers=headers, json={"interest_tags": ["阅读", "运动"]}).status_code == 200
+    assert client.put(path, headers=headers, json={"nickname": "新昵称"}).status_code == 200
+    profile = client.get(path, headers=headers).json()["data"]
+    assert profile["id"] == session["user"]["id"]
+    assert (profile["nickname"], profile["phone"]) == ("新昵称", created.json()["data"]["phone"])
+    assert profile["student_id"] == created.json()["data"]["student_id"]
+    assert profile["interest_tags"] == ["阅读", "运动"]
+    assert not {"password", "password_hash", "openid", "is_active"} & profile.keys()
+
+
+@pytest.mark.parametrize("kind", ["expired", "wrong_type"])
+def test_invalid_session_cannot_change_profile(client, kind):
+    """分别隔离过期与身份类型错误，并用真实会话回读以确认没有写入。"""
+    uid = register_user(client).json()["data"]["id"]
+    token = login_user(client).json()["data"]["access_token"]
+    claims = {
+        "sub": str(uid),
+        "type": "user_id" if kind == "expired" else "openid",
+        "exp": datetime.now(UTC) + timedelta(minutes=-5 if kind == "expired" else 5),
+    }
+    invalid = jwt.encode(claims, SECRET_KEY, algorithm=ALGORITHM)
+    path = "/api/user/info"
+    headers = {"Authorization": "Bearer " + invalid}
+    assert client.get(path, headers=headers).status_code == 401
+    assert client.put(path, headers=headers, json={"nickname": "无效更新"}).status_code == 401
+    current = client.get(path, headers={"Authorization": "Bearer " + token})
+    assert current.status_code == 200
+    assert current.json()["data"]["nickname"] == "测试用户"
+
+
+def test_self_service_cannot_write_another_profile(client):
+    """客户端提交的目标编号不能改变令牌所属的用户身份。"""
+    owner = register_user(client, "owner01").json()["data"]
+    register_user(client, "other02")
+    token = login_user(client, "other02").json()["data"]["access_token"]
+    path = "/api/user/info"
+    response = client.put(
+        path,
+        headers={"Authorization": "Bearer " + token},
+        json={"id": owner["id"], "nickname": "其他昵称"},
+    )
+    # 主线忽略额外字段，严格请求模型拒绝额外字段。两者都不得改写目标账号。
+    assert response.status_code in (200, 422)
+    if response.status_code == 200:
+        assert response.json()["data"]["username"] == "other02"
+    valid = login_user(client, "owner01").json()["data"]["access_token"]
+    reread = client.get(path, headers={"Authorization": "Bearer " + valid})
+    assert reread.status_code == 200
+    assert reread.json()["data"] == owner
+
+
 def test_avatar_roundtrip(client):
     register_user(client)
     token = login_user(client).json()["data"]["access_token"]
@@ -340,3 +410,43 @@ def test_reject_old_identity_and_private_input(client):
     assert client.get("/api/user/info", headers=headers).status_code == 401
     r = client.post("/api/user/register", json={"username": "a", "password": "xy123"})
     assert r.status_code == 422 and "xy123" not in r.text
+
+
+def test_user_input_boundaries(client):
+    import secrets
+
+    credentials = {"username": "valid_1", "password": secrets.token_hex(10)}
+    registration = {
+        **credentials,
+        "student_id": "000000000001",
+        "phone": "19900000001",
+        "nickname": "测试用户",
+    }
+    for extra in ({"avatar": "invalid"}, {"is_active": True}, {"nickname": "  "}):
+        r = client.post("/api/user/register", json={**registration, **extra})
+        assert r.status_code == 422 and credentials["password"] not in r.text
+    assert client.post("/api/user/login", json={**credentials, "username": "bad name"}).status_code == 422
+    assert wx_login(client, "  ").status_code == 422
+    register_user(client)
+    headers = {"Authorization": "Bearer " + login_user(client).json()["data"]["access_token"]}
+    for fields in ({"is_active": False}, {"interest_tags": [""]}, {"phone": "123"}):
+        assert client.put("/api/user/info", headers=headers, json=fields).status_code == 422
+    assert client.put("/api/user/info", headers=headers, json={}).status_code == 400
+    tags = {"interest_tags": ["阅读", "运动"]}
+    assert client.put("/api/user/info", headers=headers, json=tags).status_code == 200
+    assert client.get("/api/user/info", headers=headers).json()["data"]["interest_tags"] == tags["interest_tags"]
+    from app.models.user import User
+
+    with TestingSessionLocal() as db:
+        assert db.query(User).one().interest_tag == "阅读,运动"
+
+
+def test_secret_configuration(monkeypatch):
+    from app.core import security
+
+    monkeypatch.delenv("AUTH_SECRET", raising=False)
+    monkeypatch.setattr(security, "APP_ENV", "prod")
+    with pytest.raises(RuntimeError):
+        security._load_secret_key()
+    monkeypatch.setattr(security, "APP_ENV", "dev")
+    assert security._load_secret_key() != security._load_secret_key()

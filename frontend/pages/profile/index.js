@@ -1,3 +1,4 @@
+const { feedback } = require('../../utils/userFeedback')
 const session = require('../../utils/session')
 // 个人主页：校验登录态并展示用户信息
 const API_BASE = getApp().globalData.apiBaseUrl
@@ -45,12 +46,12 @@ Page(session.protect({
             loading: false
           })
         } else {
-          toast(body.msg || "加载失败")
+          toast(feedback(res, "资料加载失败，请稍后重试"))
           this.setData({ loading: false })
         }
       },
       fail: () => {
-        toast("网络异常，请确认后端已启动")
+        toast("网络连接失败，请检查网络后重试")
         this.setData({ loading: false })
       }
     })
@@ -85,7 +86,7 @@ Page(session.protect({
         if (token !== wx.getStorageSync("token")) return
         if (res.statusCode === 401) return session.unauthorized(token)
         const body = res.data || {}
-        if (body.code !== 200 || !body.data) return toast(body.msg || "修改失败")
+        if (body.code !== 200 || !body.data) return toast(feedback(res, "请检查昵称和头像地址后重试"))
         this.setData({nickname: body.data.nickname, avatar: body.data.avatar || "", editing: false})
         toast("资料已更新")
       },
