@@ -7,20 +7,6 @@ import re
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
-def mask_phone(value: str | None) -> str | None:
-    """手机号脱敏为 `138****1234`，只用于对外展示。
-
-    非 11 位数字一律返回 None，避免把脏数据当成号码展示；
-    调用方据此判断“未绑定”，不接触也无法拼出完整号码。
-    """
-    if not value:
-        return None
-    digits = re.sub(r"\D", "", value)
-    if len(digits) != 11:
-        return None
-    return f"{digits[:3]}****{digits[7:]}"
-
-
 def clean_text(value: str | None, *, max_length: int | None = None) -> str | None:
     """去首尾空白、移除控制字符、转义 HTML 特殊字符。
 

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.security import get_current_user_id
 from app.db.session import get_db
 from app.schemas.user_auth_schema import LoginRequest, WxLoginRequest
-from app.schemas.user_schema import UserCreate, UserResponse, UserUpdate
+from app.schemas.user_schema import ProfileUpdateRequest, UserCreate, UserResponse
 from app.services import user_service
 
 router = APIRouter(prefix="/api/user", tags=["用户认证模块"])
@@ -42,8 +42,9 @@ def login(
 
     result = user_service.login_user(
         db,
-        payload.username,
+        payload.account or payload.username,
         payload.password,
+        use_bound_account=payload.account is not None,
     )
 
     return {
@@ -107,13 +108,13 @@ def get_user_info(
     return {
         "code": 200,
         "msg": "查询成功",
-        "data": UserResponse.model_validate(user).model_dump(),
+        "data": UserResponse.model_validate(user).masked_dump(),
     }
 
 
 @router.put("/info", summary="修改个人信息（需登录）")
 def update_user_info(
-    update_data: UserUpdate,
+    update_data: ProfileUpdateRequest,
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -134,5 +135,5 @@ def update_user_info(
     return {
         "code": 200,
         "msg": "用户信息修改成功",
-        "data": UserResponse.model_validate(user).model_dump(),
+        "data": UserResponse.model_validate(user).masked_dump(),
     }

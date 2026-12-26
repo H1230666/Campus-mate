@@ -44,17 +44,20 @@
     <view class="field-label">昵称</view>
     <input class="field" placeholder="1 至 32 个汉字、字母、数字、下划线或短横线" maxlength="32" value="{{nameInput}}" bindinput="editName"/>
 
-    <view class="field-label">兴趣标签（最多 5 个，单个不超过 12 字）</view>
+    <view class="field-label">头像链接</view>
+    <input class="field" placeholder="https:// 开头的图片地址，留空则使用默认头像" maxlength="255" value="{{imageInput}}" bindinput="editImage"/>
+
+    <view class="field-label">兴趣标签（最多 5 个，合计不超过 128 个字符）</view>
     <view class="tag-editor">
-      <input class="field tag-input" placeholder="输入后点添加，可用逗号分隔" maxlength="60" value="{{tagsInput}}" bindinput="editTags" bindconfirm="addTag"/>
+      <input class="field tag-input" placeholder="输入后点添加，可用逗号分隔" maxlength="128" value="{{tagsInput}}" bindinput="editTags" bindconfirm="addTag"/>
       <button class="btn add" bindtap="addTag">添加</button>
     </view>
     <view class="tags">
-      <view class="tag removable" wx:for="{{tags}}" wx:key="*this">
+      <view class="tag removable" wx:for="{{draftTags}}" wx:key="*this">
         <text>{{item}}</text>
         <text class="tag-remove" data-index="{{index}}" bindtap="removeTag">×</text>
       </view>
-      <text class="tag empty" wx:if="{{tags.length === 0}}">暂无标签</text>
+      <text class="tag empty" wx:if="{{draftTags.length === 0}}">暂无标签</text>
     </view>
     <view class="field-error" wx:if="{{tagError}}">{{tagError}}</view>
 
