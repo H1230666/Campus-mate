@@ -1,6 +1,7 @@
+const { feedback, fields } = require('../../utils/userFeedback')
 const session = require('../../utils/session')
 // 注册 / 完善资料：首次微信登录后补充昵称与兴趣标签
-const API_BASE = "http://127.0.0.1:8000"
+const API_BASE = getApp().globalData.apiBaseUrl
 
 function toast(title) {
   wx.showToast({ title, icon: "none" })
@@ -28,8 +29,8 @@ Page(session.protect({
     }
 
     const nickname = this.data.nickname.trim()
-    if (nickname.length < 1 || nickname.length > 32) {
-      toast("昵称需要 1-32 个字符")
+    if (!/^[一-鿿a-zA-Z0-9_-]{1,32}$/.test(nickname)) {
+      toast(fields.get("nickname"))
       return
     }
 
@@ -37,8 +38,8 @@ Page(session.protect({
       .split(/[,，]/)
       .map(s => s.trim())
       .filter(Boolean)
-    if (tags.length > 5) {
-      toast("兴趣标签最多 5 个")
+    if (tags.length > 5 || tags.join(",").length > 128) {
+      toast(fields.get("interest_tags"))
       return
     }
 
@@ -54,10 +55,10 @@ Page(session.protect({
           wx.showToast({ title: "保存成功" })
           setTimeout(() => wx.navigateBack(), 600)
         } else {
-          toast(body.msg || "保存失败")
+          toast(feedback(res, "请检查昵称和兴趣标签后重试"))
         }
       },
-      fail: () => toast("网络异常，请确认后端已启动")
+      fail: () => toast("网络连接失败，请检查网络后重试")
     })
   }
 }))

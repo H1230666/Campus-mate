@@ -59,17 +59,20 @@ def login_user(db: Session, username: str, password: str) -> dict:
 
     user = user_repo.get_user_by_username(db, username)
 
-    if user is None or not user.is_active:
+    if user is None:
+        raise BusinessException(ErrorCode.UNAUTHORIZED, "账号不存在")
+
+    if not user.is_active:
         raise BusinessException(
             ErrorCode.UNAUTHORIZED,
-            "用户名或密码错误",
+            "账号已停用",
         )
 
     # 验证密码
     if not password_hash.verify(password, user.password_hash):
         raise BusinessException(
             ErrorCode.UNAUTHORIZED,
-            "用户名或密码错误",
+            "密码错误",
         )
 
     # 使用数据库用户 ID 作为 JWT 身份标识

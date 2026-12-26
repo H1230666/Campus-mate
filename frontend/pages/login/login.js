@@ -1,3 +1,4 @@
+const { feedback, fields } = require('../../utils/userFeedback')
 const session = require('../../utils/session')
 const app = getApp()
 
@@ -34,8 +35,12 @@ Page({
       return
     }
 
-    if (!this.data.account || !this.data.pwd) {
-      toast("请输入账号和密码")
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(this.data.account.trim())) {
+      return toast(fields.get("username"))
+    }
+    const pwd = this.data.pwd
+    if (pwd.length < 6 || pwd.length > 32 || pwd !== pwd.trim()) {
+      toast(fields.get("password"))
       return
     }
 
@@ -86,12 +91,12 @@ Page({
         if (res.statusCode === 200 && body.code === 200) {
           this.onLoginSuccess(body.data || {})
         } else {
-          toast(body.msg || "登录失败，请检查账号或密码")
+          toast(feedback(res, "登录失败，请稍后重试"))
         }
       },
 
       fail: () => {
-        toast("网络异常，请确认后端服务已启动")
+        toast("网络连接失败，请检查网络后重试")
       },
 
       complete: () => {
