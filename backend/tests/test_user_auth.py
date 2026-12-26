@@ -306,6 +306,65 @@ def test_profile_invalid_name(client, name):
     assert client.get("/api/user/info", headers=headers).json()["data"]["nickname"] == "测试用户"
 
 
+def test_registration_login_and_partial_edit(client):
+    """注册、登录和后续读写应始终指向同一账号，局部编辑不能抹掉其他字段。"""
+    created = register_user(client)
+    assert created.status_code == 200
+    login = login_user(client)
+    assert login.status_code == 200
+    session = login.json()["data"]
+    assert session["user"]["id"] == created.json()["data"]["id"]
+    headers = {"Authorization": "Bearer " + session["access_token"]}
+    path = "/api/user/info"
+    assert client.put(path, headers=headers, json={"phone": "13800138000"}).status_code == 200
+    assert client.put(path, headers=headers, json={"nickname": "新昵称"}).status_code == 200
+    profile = client.get(path, headers=headers).json()["data"]
+    assert profile["id"] == session["user"]["id"]
+    assert (profile["nickname"], profile["phone"]) == ("新昵称", "13800138000")
+    assert not {"password", "password_hash", "openid", "is_active"} & profile.keys()
+
+
+@pytest.mark.parametrize("kind", ["expired", "wrong_type"])
+def test_invalid_session_cannot_change_profile(client, kind):
+    """分别隔离过期与身份类型错误，并用真实会话回读以确认没有写入。"""
+    uid = register_user(client).json()["data"]["id"]
+    token = login_user(client).json()["data"]["access_token"]
+    claims = {
+        "sub": str(uid),
+        "type": "user_id" if kind == "expired" else "openid",
+        "exp": datetime.now(UTC) + timedelta(minutes=-5 if kind == "expired" else 5),
+    }
+    invalid = jwt.encode(claims, SECRET_KEY, algorithm=ALGORITHM)
+    path = "/api/user/info"
+    headers = {"Authorization": "Bearer " + invalid}
+    assert client.get(path, headers=headers).status_code == 401
+    assert client.put(path, headers=headers, json={"nickname": "无效更新"}).status_code == 401
+    current = client.get(path, headers={"Authorization": "Bearer " + token})
+    assert current.status_code == 200
+    assert current.json()["data"]["nickname"] == "测试用户"
+
+
+def test_self_service_cannot_write_another_profile(client):
+    """客户端提交的目标编号不能改变令牌所属的用户身份。"""
+    owner = register_user(client, "owner01").json()["data"]
+    register_user(client, "other02")
+    token = login_user(client, "other02").json()["data"]["access_token"]
+    path = "/api/user/info"
+    response = client.put(
+        path,
+        headers={"Authorization": "Bearer " + token},
+        json={"id": owner["id"], "nickname": "其他昵称"},
+    )
+    # 主线忽略额外字段，严格请求模型拒绝额外字段。两者都不得改写目标账号。
+    assert response.status_code in (200, 422)
+    if response.status_code == 200:
+        assert response.json()["data"]["username"] == "other02"
+    valid = login_user(client, "owner01").json()["data"]["access_token"]
+    reread = client.get(path, headers={"Authorization": "Bearer " + valid})
+    assert reread.status_code == 200
+    assert reread.json()["data"] == owner
+
+
 def test_avatar_roundtrip(client):
     register_user(client)
     token = login_user(client).json()["data"]["access_token"]
