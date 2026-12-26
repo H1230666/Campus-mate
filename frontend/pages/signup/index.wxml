@@ -1,0 +1,95 @@
+<view class="page">
+  <view class="header">
+    <view class="logo">👥</view>
+    <view class="title">注册校园账号</view>
+    <view class="subtitle">学号和手机号将绑定到同一个账号</view>
+  </view>
+
+  <view class="form-card">
+    <view id="field-studentId" class="field {{errors.studentId ? 'has-error' : ''}}">
+      <view class="label"><text class="required">*</text>学号</view>
+      <input
+        class="control"
+        type="text"
+        value="{{studentId}}"
+        maxlength="20"
+        focus="{{focusField === 'studentId'}}"
+        placeholder="8-20 位数字，保留前导零"
+        bindinput="onStudentIdInput"
+      />
+      <view class="field-error" wx:if="{{errors.studentId}}">{{errors.studentId}}</view>
+    </view>
+
+    <view id="field-phone" class="field {{errors.phone ? 'has-error' : ''}}">
+      <view class="label"><text class="required">*</text>手机号</view>
+      <input
+        class="control"
+        type="number"
+        value="{{phone}}"
+        maxlength="11"
+        focus="{{focusField === 'phone'}}"
+        placeholder="请输入 11 位手机号"
+        bindinput="onPhoneInput"
+      />
+      <view class="field-error" wx:if="{{errors.phone}}">{{errors.phone}}</view>
+    </view>
+
+    <view id="field-nickname" class="field {{errors.nickname ? 'has-error' : ''}}">
+      <view class="label"><text class="required">*</text>昵称</view>
+      <input
+        class="control"
+        value="{{nickname}}"
+        maxlength="32"
+        focus="{{focusField === 'nickname'}}"
+        placeholder="最多 32 个汉字、字母、数字、下划线或短横线"
+        bindinput="onNicknameInput"
+      />
+      <view class="field-error" wx:if="{{errors.nickname}}">{{errors.nickname}}</view>
+    </view>
+
+    <view id="field-password" class="field {{errors.password ? 'has-error' : ''}}">
+      <view class="label"><text class="required">*</text>密码</view>
+      <view class="input-wrap">
+        <input
+          class="control"
+          password="{{!showPassword}}"
+          value="{{password}}"
+          maxlength="32"
+          focus="{{focusField === 'password'}}"
+          placeholder="6-32 位密码"
+          bindinput="onPasswordInput"
+        />
+        <text class="toggle" bindtap="togglePassword">{{showPassword ? '隐藏' : '显示'}}</text>
+      </view>
+      <view class="field-error" wx:if="{{errors.password}}">{{errors.password}}</view>
+    </view>
+
+    <view id="field-confirmPassword" class="field {{errors.confirmPassword ? 'has-error' : ''}}">
+      <view class="label"><text class="required">*</text>确认密码</view>
+      <view class="input-wrap">
+        <input
+          class="control"
+          password="{{!showConfirm}}"
+          value="{{confirmPassword}}"
+          maxlength="32"
+          focus="{{focusField === 'confirmPassword'}}"
+          placeholder="请再次输入密码"
+          bindinput="onConfirmInput"
+        />
+        <text class="toggle" bindtap="toggleConfirm">{{showConfirm ? '隐藏' : '显示'}}</text>
+      </view>
+      <view class="field-error" wx:if="{{errors.confirmPassword}}">{{errors.confirmPassword}}</view>
+    </view>
+
+    <button
+      class="submit-btn"
+      disabled="{{submitting}}"
+      loading="{{submitting}}"
+      bindtap="submit"
+    >注册</button>
+
+    <view class="login-entry" bindtap="goLogin">
+      已有账号？<text class="link">返回登录</text>
+    </view>
+  </view>
+</view>

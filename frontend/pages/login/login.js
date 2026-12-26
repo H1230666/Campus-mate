@@ -11,7 +11,8 @@ Page({
     account: "",
     pwd: "",
     isAgree: false,
-    loading: false
+    loading: false,
+    loginAsLegacy: false
   },
 
   onAccountInput(e) {
@@ -35,8 +36,10 @@ Page({
       return
     }
 
-    if (!/^[A-Za-z0-9_]{3,20}$/.test(this.data.account.trim())) {
-      return toast(fields.get("username"))
+    const account = this.data.account.trim()
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(account)) {
+      toast(fields.get("username"))
+      return
     }
     const pwd = this.data.pwd
     if (pwd.length < 6 || pwd.length > 32 || pwd !== pwd.trim()) {
@@ -44,10 +47,17 @@ Page({
       return
     }
 
-    this.post("/api/user/login", {
-      username: this.data.account.trim(),
-      password: this.data.pwd
-    })
+    this.post("/api/user/login", this.data.loginAsLegacy
+      ? { username: account, password: pwd }
+      : { account, password: pwd })
+  },
+
+  toggleLegacy() {
+    this.setData({ loginAsLegacy: !this.data.loginAsLegacy })
+  },
+
+  goRegister() {
+    wx.navigateTo({ url: "/pages/signup/index" })
   },
 
   // 微信一键登录
@@ -76,9 +86,10 @@ Page({
     })
   },
 
-  // 统一请求处理
-  post(path, data) {
+  // 统一请求处理；兼容 #125 后端合入前只接受 username 的旧登录接口
+  post(path, data, retriedLegacy = false) {
     this.setData({ loading: true })
+    let skipComplete = false
 
     wx.request({
       url: app.globalData.apiBaseUrl + path,
@@ -90,6 +101,15 @@ Page({
 
         if (res.statusCode === 200 && body.code === 200) {
           this.onLoginSuccess(body.data || {})
+        } else if (
+          !retriedLegacy &&
+          path === "/api/user/login" &&
+          res.statusCode === 422 &&
+          this.isMissingUsername(res)
+        ) {
+          // 旧后端要求 username；新后端按 #125 使用 account。过渡期自动重试一次。
+          skipComplete = true
+          this.post(path, { username: data.account, password: data.password }, true)
         } else {
           toast(feedback(res, "登录失败，请稍后重试"))
         }
@@ -100,9 +120,25 @@ Page({
       },
 
       complete: () => {
-        this.setData({ loading: false })
+        if (!skipComplete) {
+          this.setData({ loading: false })
+        }
       }
     })
+  },
+
+  isMissingUsername(res) {
+    const details = res && res.data && res.data.data
+    return (
+      Array.isArray(details) &&
+      details.some(
+        (item) =>
+          item &&
+          item.type === "missing" &&
+          Array.isArray(item.loc) &&
+          item.loc[item.loc.length - 1] === "username"
+      )
+    )
   },
 
   // 登录成功：统一读取 access_token 并跳转个人主页
