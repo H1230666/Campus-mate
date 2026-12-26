@@ -1,6 +1,7 @@
 """JWT 签发与登录态校验。"""
 
 import os
+import secrets
 from datetime import UTC, datetime, timedelta
 
 from fastapi import Header, HTTPException, status
@@ -8,7 +9,6 @@ from jose import JWTError, jwt
 
 APP_ENV = os.getenv("APP_ENV", "dev").strip().lower()
 MIN_SECRET_LENGTH = 32
-DEV_FALLBACK_SECRET = "dev-only-insecure-secret"
 
 
 def _load_secret_key() -> str:
@@ -17,7 +17,7 @@ def _load_secret_key() -> str:
 
     if not secret:
         if APP_ENV == "dev":
-            return DEV_FALLBACK_SECRET
+            return secrets.token_urlsafe(48)  # 仅本地开发，重启后旧令牌失效
         raise RuntimeError("AUTH_SECRET 未配置")
 
     if len(secret) < MIN_SECRET_LENGTH:
@@ -129,7 +129,7 @@ async def get_current_user_id(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    if user_id <= 0:
+    if not 0 < user_id <= 2147483647:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="token 用户标识无效",

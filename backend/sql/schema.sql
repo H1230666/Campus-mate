@@ -2,7 +2,7 @@
 -- 用法：
 --   mysql -u root -p < backend/sql/schema.sql
 -- 应用侧只需配置：
---   DATABASE_URL=mysql+pymysql://campus:campus@127.0.0.1:3306/campus_mate?charset=utf8mb4
+--   DATABASE_URL=mysql+pymysql://<username>:<password>@127.0.0.1:3306/campus_mate?charset=utf8mb4
 
 CREATE DATABASE IF NOT EXISTS campus_mate
   DEFAULT CHARACTER SET utf8mb4

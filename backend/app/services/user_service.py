@@ -169,6 +169,11 @@ def update_user_profile(
     # 只更新请求中明确提供的字段
     update_data = payload.model_dump(exclude_unset=True)
 
+    if payload.interest_tags is not None:
+        update_data["interest_tag"] = ",".join(payload.interest_tags)
+    if not update_data:
+        raise BusinessException(ErrorCode.BAD_REQUEST, "请至少填写一项资料")
+
     if "nickname" in update_data and update_data["nickname"] is None:
         raise BusinessException(ErrorCode.BAD_REQUEST, "昵称不能为空")
 
