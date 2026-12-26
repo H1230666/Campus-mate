@@ -153,3 +153,49 @@ test('服务端 422 只按字段显示本地中文提示', async () => {
   assert.doesNotMatch(page.data.errors.phone, /trace/)
   assert.equal(page.data.submitting, false)
 })
+
+test('断网提示中文并可保留表单重试', async () => {
+  const { page, calls } = createHarness({
+    request: () => Promise.reject({ errMsg: 'request:fail timeout' })
+  })
+  fillValid(page)
+  page.submit()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(calls.toast, '网络连接失败，请检查网络后重试')
+  assert.equal(page.data.submitting, false)
+  assert.equal(page.data.studentId, '202426204048')
+  assert.equal(page.data.password, 'abc123456')
+})
+
+test('服务异常不回显后端错误内容', async () => {
+  const { page, calls } = createHarness({
+    request: () => Promise.reject({ statusCode: 500, data: { msg: 'Traceback debug' } })
+  })
+  fillValid(page)
+  page.submit()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(calls.toast, '服务暂时不可用，请稍后重试')
+  assert.doesNotMatch(String(calls.toast || ''), /Traceback|debug/)
+  assert.equal(page.data.submitting, false)
+})
+
+test('学号不能使用手机号形状，密码显隐可切换', () => {
+  let requests = 0
+  const { page } = createHarness({
+    request() {
+      requests += 1
+    }
+  })
+  page.data.studentId = '13800138000'
+  page.data.phone = '13800138000'
+  page.data.nickname = '测试用户'
+  page.data.password = 'abc123456'
+  page.data.confirmPassword = 'abc123456'
+  page.submit()
+  assert.equal(requests, 0)
+  assert.match(page.data.errors.studentId, /学号/)
+  page.togglePassword()
+  page.toggleConfirm()
+  assert.equal(page.data.showPassword, true)
+  assert.equal(page.data.showConfirm, true)
+})
