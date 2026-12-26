@@ -1,6 +1,7 @@
 const login = "/pages/login/login"
 const profile = "/pages/profile/index"
 const protectedPaths = [profile, "/pages/publish/index", "/pages/register/index", "/pages/drafts/index"]
+const {clearProfileCache} = require("./profile")
 let pending = false
 let target = profile
 
@@ -41,6 +42,8 @@ function redirect(source, expired = true) {
   target = protectedPaths.includes(path) ? path + (query ? "?" + query : "") : profile
   wx.removeStorageSync("token")
   wx.removeStorageSync("userId")
+  // 会话结束即清个人资料与头像缓存，防止切换账号后带出上一个用户的数据
+  clearProfileCache()
   wx.reLaunch({
     url: login,
     success: () => wx.showToast({title: expired ? "登录已失效，请重新登录" : "请先登录", icon:"none"}),

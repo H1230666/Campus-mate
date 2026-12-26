@@ -3,10 +3,23 @@
 import re
 from datetime import datetime
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from app.services.sanitize import mask_phone
 
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_]+$")
 PHONE_PATTERN = re.compile(r"^1[3-9]\d{9}$")
+TAG_SPLIT = re.compile(r"[,，;；]")
+TAG_LIMIT = 5
+TAG_MAX_LENGTH = 12
+
+
+def split_tags(raw: str | None) -> list[str]:
+    """把 `interest_tag` 列（逗号分隔）还原成标签列表。"""
+
+    if not raw:
+        return []
+    return [t.strip() for t in TAG_SPLIT.split(raw) if t.strip()]
 
 
 class UserCreate(BaseModel):
@@ -62,6 +75,9 @@ class UserUpdate(BaseModel):
     nickname: str | None = Field(default=None, max_length=32, description="昵称")
     phone: str | None = Field(default=None, description="手机号，11 位，1 开头")
     avatar: str | None = Field(default=None, max_length=255, description="头像链接")
+    interest_tags: list[str] | None = Field(
+        default=None, description="兴趣标签，最多 5 个，单个不超过 12 个字符"
+    )
 
     @field_validator("nickname")
     @classmethod
@@ -69,6 +85,26 @@ class UserUpdate(BaseModel):
         if not value or not re.fullmatch(r"[一-鿿a-zA-Z0-9_-]{1,32}", value):
             raise ValueError("昵称限1至32个汉字、字母、数字、下划线或短横线")
         return value
+
+    @field_validator("interest_tags")
+    @classmethod
+    def validate_tags(cls, value: list[str] | None) -> list[str] | None:
+        """去空白、去重后再判断上限，避免前端传重复项绕过数量限制。"""
+
+        if value is None:
+            return None
+        tags: list[str] = []
+        for raw in value:
+            tag = str(raw).strip()
+            if not tag:
+                continue
+            if len(tag) > TAG_MAX_LENGTH:
+                raise ValueError(f"单个兴趣标签不超过 {TAG_MAX_LENGTH} 个字符")
+            if tag not in tags:
+                tags.append(tag)
+        if len(tags) > TAG_LIMIT:
+            raise ValueError(f"兴趣标签最多 {TAG_LIMIT} 个")
+        return tags
 
     @field_validator("avatar")
     @classmethod
@@ -94,7 +130,13 @@ class AdminUserUpdate(UserUpdate):
 
 
 class UserResponse(BaseModel):
-    """用户信息出参：字段与 `models.user.User` 的列一一对应，可直接由 ORM 对象转换。"""
+    """用户信息出参：字段与 `models.user.User` 的列一一对应，可直接由 ORM 对象转换。
+
+    额外补三个派生字段供个人中心使用：
+    - `interest_tags`：把 `interest_tag` 列拆成列表；
+    - `masked_phone`：`138****1234`，页面只允许展示它；
+    - `student_id`：学号绑定完成后（#125）才存在，未绑定时为 None。
+    """
 
     id: int
     username: str
@@ -103,5 +145,39 @@ class UserResponse(BaseModel):
     avatar: str | None
     create_time: datetime
     update_time: datetime
+    interest_tags: list[str] = Field(default_factory=list)
+    masked_phone: str | None = None
+    student_id: str | None = None
 
     model_config = {"from_attributes": True}
+
+    @model_validator(mode="before")
+    @classmethod
+    def fill_derived_fields(cls, data):
+        """兼容 ORM 对象与字典两种入参，并容忍尚未存在的 `student_id` 列。"""
+
+        if isinstance(data, dict):
+            raw = data.get("interest_tag")
+            tags = data.get("interest_tags")
+            if tags is None:
+                tags = split_tags(raw)
+            phone = data.get("phone")
+            merged = dict(data)
+            merged["interest_tags"] = tags
+            if not merged.get("masked_phone"):
+                merged["masked_phone"] = mask_phone(phone)
+            merged.setdefault("student_id", None)
+            return merged
+
+        return {
+            "id": getattr(data, "id", None),
+            "username": getattr(data, "username", None),
+            "nickname": getattr(data, "nickname", None),
+            "phone": getattr(data, "phone", None),
+            "avatar": getattr(data, "avatar", None),
+            "create_time": getattr(data, "create_time", None),
+            "update_time": getattr(data, "update_time", None),
+            "interest_tags": split_tags(getattr(data, "interest_tag", None)),
+            "masked_phone": mask_phone(getattr(data, "phone", None)),
+            "student_id": getattr(data, "student_id", None),
+        }

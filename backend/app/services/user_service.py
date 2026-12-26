@@ -172,6 +172,12 @@ def update_user_profile(
     if "nickname" in update_data and update_data["nickname"] is None:
         raise BusinessException(ErrorCode.BAD_REQUEST, "昵称不能为空")
 
+    # 兴趣标签在库里是逗号分隔的 `interest_tag` 单列，写入前统一序列化，
+    # 保证“标签列表 -> 存储 -> 再读出”往返一致，也避免多个标签占多列。
+    tags = update_data.pop("interest_tags", None)
+    if tags is not None:
+        user.interest_tag = ",".join(tags) if tags else None
+
     for field, value in update_data.items():
         setattr(user, field, value)
 

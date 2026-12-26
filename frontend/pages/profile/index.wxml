@@ -1,20 +1,37 @@
 <view class="page">
-  <view class="card" wx:if="{{!loading}}">
+  <view class="card" wx:if="{{!loading && !error}}">
     <image class="avatar" wx:if="{{avatar}}" src="{{avatar}}" mode="aspectFill"></image>
-    <view class="avatar avatar-empty" wx:else style="width:120rpx;height:120rpx;line-height:120rpx;text-align:center;border-radius:50%;background:#f2f3f5;color:#9aa0a6;font-size:24rpx;">搭子</view>
+    <view class="avatar avatar-empty" wx:else>搭子</view>
     <view class="nickname">{{nickname}}</view>
-    <view class="openid">账号：{{username}}</view>
+
+    <view class="rows">
+      <view class="row">
+        <text class="label">学号</text>
+        <text class="value {{studentIdBound ? '' : 'value-muted'}}">{{studentIdBound ? studentId : '未绑定学号'}}</text>
+      </view>
+      <view class="row">
+        <text class="label">手机号</text>
+        <text class="value {{phoneBound ? '' : 'value-muted'}}">{{phoneBound ? phoneMasked : '未绑定手机号'}}</text>
+      </view>
+    </view>
+
+    <view class="locked-hint" wx:if="{{studentIdBound || phoneBound}}">学号与手机号绑定后不可自行修改</view>
+    <view class="binding-hint" wx:if="{{bindingHint}}">{{bindingHint}}</view>
 
     <view class="section-title">兴趣标签</view>
     <view class="tags">
       <text class="tag" wx:for="{{tags}}" wx:key="*this">{{item}}</text>
-      <text class="tag empty" wx:if="{{tags.length === 0}}">还没有标签</text>
+      <text class="tag empty" wx:if="{{tags.length === 0}}">还没有标签，点“编辑资料”添加</text>
     </view>
   </view>
 
-  <view class="loading" wx:else>加载中…</view>
+  <view class="state" wx:if="{{loading}}">加载中…</view>
+  <view class="state" wx:if="{{!loading && error}}">
+    <text>{{error}}</text>
+    <button class="btn retry" bindtap="loadProfile">重新加载</button>
+  </view>
 
-  <view class="actions">
+  <view class="actions" wx:if="{{!loading && !error}}">
     <button class="btn primary" bindtap="goEdit">编辑资料</button>
     <button class="btn" bindtap="logout">退出登录</button>
   </view>
@@ -22,10 +39,26 @@
 
 <view wx:if="{{editing}}" class="mask">
   <view class="sheet">
-    <text>编辑个人资料</text>
-    <input placeholder="昵称（1 至 32 个字符）" maxlength="64" value="{{nameInput}}" bindinput="editName"/>
-    <input placeholder="HTTPS 头像链接，留空清除" maxlength="512" value="{{imageInput}}" bindinput="editImage"/>
-    <button type="primary" loading="{{saving}}" disabled="{{saving}}" bindtap="saveProfile">保存</button>
-    <button disabled="{{saving}}" bindtap="cancelEdit">取消</button>
+    <view class="sheet-title">编辑个人资料</view>
+
+    <view class="field-label">昵称</view>
+    <input class="field" placeholder="1 至 32 个汉字、字母、数字、下划线或短横线" maxlength="32" value="{{nameInput}}" bindinput="editName"/>
+
+    <view class="field-label">兴趣标签（最多 5 个，单个不超过 12 字）</view>
+    <view class="tag-editor">
+      <input class="field tag-input" placeholder="输入后点添加，可用逗号分隔" maxlength="60" value="{{tagsInput}}" bindinput="editTags" bindconfirm="addTag"/>
+      <button class="btn add" bindtap="addTag">添加</button>
+    </view>
+    <view class="tags">
+      <view class="tag removable" wx:for="{{tags}}" wx:key="*this">
+        <text>{{item}}</text>
+        <text class="tag-remove" data-index="{{index}}" bindtap="removeTag">×</text>
+      </view>
+      <text class="tag empty" wx:if="{{tags.length === 0}}">暂无标签</text>
+    </view>
+    <view class="field-error" wx:if="{{tagError}}">{{tagError}}</view>
+
+    <button class="btn primary" loading="{{saving}}" disabled="{{saving}}" bindtap="saveProfile">保存</button>
+    <button class="btn" disabled="{{saving}}" bindtap="cancelEdit">取消</button>
   </view>
 </view>
