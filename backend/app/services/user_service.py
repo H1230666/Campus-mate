@@ -20,12 +20,7 @@ def register_user(db: Session, payload: UserCreate) -> User:
     """用户注册。"""
 
     # 检查用户名是否已经存在
-    existing_user = user_repo.get_user_by_username(
-        db,
-        payload.username,
-    )
-
-    if existing_user:
+    if user_repo.username_exists(db, payload.username):
         raise BusinessException(
             ErrorCode.BAD_REQUEST,
             "用户名已存在",
