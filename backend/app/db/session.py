@@ -93,3 +93,8 @@ def init_db() -> None:
     from app.models import user as _user  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
+
+    # create_all 不会修改旧表，启动时检查并补齐 #125 的绑定约束。
+    from app.db.user_binding_migration import ensure_user_bindings
+
+    ensure_user_bindings(engine)

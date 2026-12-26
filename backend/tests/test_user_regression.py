@@ -24,7 +24,8 @@ client = TestClient(app)
 
 
 def test_register_accepts_valid_payload():
-    user = UserCreate(username="student01", password="abc12345", phone="13800138000")
+    user = UserCreate(username="student01", password="abc12345", phone="13800138000",
+                      student_id="000000000001", nickname="测试用户")
     assert user.username == "student01"
     assert user.phone == "13800138000"
 
@@ -32,18 +33,21 @@ def test_register_accepts_valid_payload():
 @pytest.mark.parametrize("username", ["ab", "a" * 21, "张三", "student 01", "student!"])
 def test_register_rejects_invalid_username(username):
     with pytest.raises(ValidationError):
-        UserCreate(username=username, password="abc12345")
+        UserCreate(username=username, password="abc12345", student_id="000000000001",
+                   phone="19900000001", nickname="测试用户")
 
 
 @pytest.mark.parametrize("phone", ["1234", "23800138000", "1380013800a", "138001380001"])
 def test_register_rejects_invalid_phone(phone):
     with pytest.raises(ValidationError):
-        UserCreate(username="student01", password="abc12345", phone=phone)
+        UserCreate(username="student01", password="abc12345", phone=phone,
+                   student_id="000000000001", nickname="测试用户")
 
 
 def test_register_rejects_password_with_spaces():
     with pytest.raises(ValidationError):
-        UserCreate(username="student01", password=" abc12345")
+        UserCreate(username="student01", password=" abc12345", student_id="000000000001",
+                   phone="19900000001", nickname="测试用户")
 
 
 def test_update_does_not_expose_admin_field():
@@ -90,7 +94,8 @@ def test_profile_with_valid_token_returns_user():
         # A 的 #109 合入后，业务接口统一使用数据库 user_id 类型的 token
         register = client.post(
             "/api/user/register",
-            json={"username": "profile_regression", "password": "abc12345"},
+            json={"username": "profile_regression", "password": "abc12345",
+                  "student_id": "000000009999", "phone": "19900009999", "nickname": "回归用户"},
         )
         assert register.status_code == 200
         login = client.post(

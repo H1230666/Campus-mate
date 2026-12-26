@@ -3,10 +3,9 @@
 import re
 from datetime import datetime
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
-USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_]+$")
-PHONE_PATTERN = re.compile(r"^1[3-9]\d{9}$")
+from app.core.user_identity import PHONE_PATTERN, USERNAME_PATTERN, is_student_id
 
 
 class UserCreate(BaseModel):
@@ -16,18 +15,29 @@ class UserCreate(BaseModel):
     任何位置（日志、响应、数据库）都不出现明文密码。
     """
 
-    username: str = Field(min_length=3, max_length=20, description="用户名，3-20 个字符，仅字母/数字/下划线")
+    model_config = ConfigDict(extra="forbid")
+
+    # 兼容显式指定用户名的客户端；未提供时服务层生成不含身份信息的内部别名。
+    username: str | None = Field(default=None, min_length=3, max_length=20)
+    student_id: str = Field(min_length=8, max_length=20, description="学号字符串")
     password: str = Field(min_length=6, max_length=32, description="密码，6-32 个字符，首尾不能有空格")
-    nickname: str | None = Field(default=None, max_length=32, description="昵称")
-    phone: str | None = Field(default=None, description="手机号，11 位，1 开头")
+    nickname: str = Field(min_length=1, max_length=32, description="昵称")
+    phone: str = Field(min_length=11, max_length=11, description="绑定手机号字符串")
     avatar: str | None = Field(default=None, max_length=255, description="头像链接")
 
     @field_validator("username")
     @classmethod
-    def check_username(cls, v: str) -> str:
-        if not USERNAME_PATTERN.fullmatch(v):
+    def check_username(cls, v: str | None) -> str | None:
+        if v is not None and not USERNAME_PATTERN.fullmatch(v):
             raise ValueError("用户名只能包含字母、数字和下划线")
         return v
+
+    @field_validator("student_id")
+    @classmethod
+    def check_student_id(cls, value: str) -> str:
+        if not is_student_id(value):
+            raise ValueError("学号须为8至20位数字，且不能与手机号格式相同")
+        return value
 
     @field_validator("password")
     @classmethod
@@ -38,19 +48,24 @@ class UserCreate(BaseModel):
 
     @field_validator("phone")
     @classmethod
-    def check_phone(cls, v: str | None) -> str | None:
-        if v is None or v == "":
-            return None
+    def check_phone(cls, v: str) -> str:
         if not PHONE_PATTERN.fullmatch(v):
             raise ValueError("手机号格式不正确，应为 11 位且以 1 开头")
         return v
 
     @field_validator("nickname")
     @classmethod
-    def check_nickname(cls, v: str | None) -> str | None:
-        if v is not None and v.strip() == "":
-            raise ValueError("昵称不能为空白字符串")
+    def check_nickname(cls, v: str) -> str:
+        if not re.fullmatch(r"[一-鿿a-zA-Z0-9_-]{1,32}", v):
+            raise ValueError("昵称限1至32个汉字、字母、数字、下划线或短横线")
         return v
+
+    @field_validator("avatar")
+    @classmethod
+    def validate_image_url(cls, value: str | None) -> str | None:
+        if value and not re.fullmatch(r"https://[A-Za-z0-9.-]+/[^\s<>]+", value):
+            raise ValueError("请填写 HTTPS 图片链接")
+        return value or None
 
 
 class UserUpdate(BaseModel):
@@ -62,6 +77,14 @@ class UserUpdate(BaseModel):
     nickname: str | None = Field(default=None, max_length=32, description="昵称")
     phone: str | None = Field(default=None, description="手机号，11 位，1 开头")
     avatar: str | None = Field(default=None, max_length=255, description="头像链接")
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_student_id_change(cls, value):
+        # 显式拒绝学号写入，而不是静默丢弃后返回修改成功。
+        if isinstance(value, dict) and "student_id" in value:
+            raise ValueError("学号绑定后不能通过资料编辑修改")
+        return value
 
     @field_validator("nickname")
     @classmethod
@@ -98,6 +121,7 @@ class UserResponse(BaseModel):
 
     id: int
     username: str
+    student_id: str | None = None
     nickname: str | None
     phone: str | None
     avatar: str | None
@@ -105,3 +129,19 @@ class UserResponse(BaseModel):
     update_time: datetime
 
     model_config = {"from_attributes": True}
+
+    @computed_field
+    @property
+    def phone_masked(self) -> str | None:
+        """个人中心使用脱敏值，旧账号缺少手机号时返回空。"""
+        if not self.phone:
+            return None
+        if not PHONE_PATTERN.fullmatch(self.phone):
+            return "****"
+        return self.phone[:3] + "****" + self.phone[-4:]
+
+    @computed_field
+    @property
+    def identity_bound(self) -> bool:
+        """表示两个标识已绑定，仅代表登记状态。"""
+        return bool(self.student_id and self.phone)

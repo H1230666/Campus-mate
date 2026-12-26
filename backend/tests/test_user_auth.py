@@ -1,6 +1,7 @@
 """用户注册、登录与个人信息鉴权专项测试。"""
 
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 
 import pytest
 from fastapi.testclient import TestClient
@@ -52,12 +53,15 @@ def client():
 
 
 def register_user(client, username="student01"):
-    """注册测试用户。"""
+    """注册测试用户。绑定字段按用户名确定性生成，各个用例互不冲突。"""
 
+    serial = int.from_bytes(sha256(username.encode()).digest()[:8], "big")
     return client.post(
         "/api/user/register",
         json={
             "username": username,
+            "student_id": f"{serial % 10**12:012d}",
+            "phone": f"199{serial % 10**8:08d}",
             "password": "abc123456",
             "nickname": "测试用户",
         },
