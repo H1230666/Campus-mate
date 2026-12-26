@@ -1,6 +1,7 @@
 """用户注册、登录与个人信息鉴权专项测试。"""
 
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 
 import pytest
 from fastapi.testclient import TestClient
@@ -52,12 +53,15 @@ def client():
 
 
 def register_user(client, username="student01"):
-    """注册测试用户。"""
+    """注册测试用户。绑定字段按用户名确定性生成，各个用例互不冲突。"""
 
+    serial = int.from_bytes(sha256(username.encode()).digest()[:8], "big")
     return client.post(
         "/api/user/register",
         json={
             "username": username,
+            "student_id": f"{serial % 10**12:012d}",
+            "phone": f"199{serial % 10**8:08d}",
             "password": "abc123456",
             "nickname": "测试用户",
         },
@@ -323,11 +327,15 @@ def test_registration_login_and_partial_edit(client):
     assert session["user"]["id"] == created.json()["data"]["id"]
     headers = {"Authorization": "Bearer " + session["access_token"]}
     path = "/api/user/info"
-    assert client.put(path, headers=headers, json={"phone": "13800138000"}).status_code == 200
+    # #125 已绑定手机号不可通过普通资料接口重写；修改昵称/兴趣不应影响绑定。
+    assert client.put(path, headers=headers, json={"phone": "13800138000"}).status_code == 400
+    assert client.put(path, headers=headers, json={"interest_tags": ["阅读", "运动"]}).status_code == 200
     assert client.put(path, headers=headers, json={"nickname": "新昵称"}).status_code == 200
     profile = client.get(path, headers=headers).json()["data"]
     assert profile["id"] == session["user"]["id"]
-    assert (profile["nickname"], profile["phone"]) == ("新昵称", "13800138000")
+    assert (profile["nickname"], profile["phone"]) == ("新昵称", created.json()["data"]["phone"])
+    assert profile["student_id"] == created.json()["data"]["student_id"]
+    assert profile["interest_tags"] == ["阅读", "运动"]
     assert not {"password", "password_hash", "openid", "is_active"} & profile.keys()
 
 
@@ -408,8 +416,14 @@ def test_user_input_boundaries(client):
     import secrets
 
     credentials = {"username": "valid_1", "password": secrets.token_hex(10)}
+    registration = {
+        **credentials,
+        "student_id": "000000000001",
+        "phone": "19900000001",
+        "nickname": "测试用户",
+    }
     for extra in ({"avatar": "invalid"}, {"is_active": True}, {"nickname": "  "}):
-        r = client.post("/api/user/register", json={**credentials, **extra})
+        r = client.post("/api/user/register", json={**registration, **extra})
         assert r.status_code == 422 and credentials["password"] not in r.text
     assert client.post("/api/user/login", json={**credentials, "username": "bad name"}).status_code == 422
     assert wx_login(client, "  ").status_code == 422

@@ -42,8 +42,9 @@ def login(
 
     result = user_service.login_user(
         db,
-        payload.username,
+        payload.account or payload.username,
         payload.password,
+        use_bound_account=payload.account is not None,
     )
 
     return {

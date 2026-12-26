@@ -14,7 +14,8 @@ def test_user_lookup_plan():
     indexes = inspect(engine).get_indexes("user")
     assert any(i["unique"] and i["column_names"] == ["username"] for i in indexes)
     with Session(engine) as db:
-        db.add(User(username="student", nickname="同学", password_hash="unused"))
+        db.add(User(username="student", nickname="同学", password_hash="unused",
+                    student_id="000000000001", phone="19900000001"))
         db.commit()
         query = select(User.id).where(User.username == "student").compile(engine)
         plan = db.connection().exec_driver_sql(
@@ -32,10 +33,23 @@ def test_user_lookup_plan():
         assert len(statements) == 1 and "nickname" not in statements[0]
         profile = user_repo.get_user_by_id(db, 1)
         assert {"password_hash", "openid"} <= inspect(profile).unloaded
-        assert UserResponse.model_validate(profile).username == "student"
+        response = UserResponse.model_validate(profile)
+        assert response.username == "student" and response.student_id == "000000000001"
+        assert response.phone_masked == "199****0001"
         assert len(statements) == 2
         db.expunge_all()
         account = user_repo.get_user_by_username(db, "student")
         assert "openid" in inspect(account).unloaded
         assert account.password_hash and UserResponse.model_validate(account).id == 1
         assert len(statements) == 3
+
+        for lookup, identifier in (
+            (user_repo.get_user_by_student_id, "000000000001"),
+            (user_repo.get_user_by_phone, "19900000001"),
+        ):
+            db.expunge_all()
+            before = len(statements)
+            account = lookup(db, identifier)
+            assert "openid" in inspect(account).unloaded
+            assert account.password_hash and UserResponse.model_validate(account).identity_bound
+            assert len(statements) == before + 1

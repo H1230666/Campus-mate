@@ -9,6 +9,7 @@ from app.models.user import User
 _PROFILE = (
     User.id,
     User.username,
+    User.student_id,
     User.nickname,
     User.avatar,
     User.phone,
@@ -30,6 +31,26 @@ def get_user_by_username(db: Session, username: str) -> User | None:
         db.query(User)
         .options(load_only(*_PROFILE, User.password_hash))
         .filter(User.username == username)
+        .first()
+    )
+
+
+def get_user_by_student_id(db: Session, student_id: str) -> User | None:
+    """学号唯一索引查询。"""
+    return (
+        db.query(User)
+        .options(load_only(*_PROFILE, User.password_hash))
+        .filter(User.student_id == student_id)
+        .first()
+    )
+
+
+def get_user_by_phone(db: Session, phone: str) -> User | None:
+    """手机号唯一索引查询，亦用于防止占用旧账号已有联系方式。"""
+    return (
+        db.query(User)
+        .options(load_only(*_PROFILE, User.password_hash))
+        .filter(User.phone == phone)
         .first()
     )
 

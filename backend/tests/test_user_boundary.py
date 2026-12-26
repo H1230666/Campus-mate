@@ -10,7 +10,8 @@ from app.schemas.user_schema import UserCreate, UserUpdate
 
 
 def _create(**kwargs):
-    base = dict(username="student01", password="abc123")
+    base = dict(username="student01", password="abc123", student_id="000000000001",
+                phone="19900000001", nickname="测试用户")
     base.update(kwargs)
     return UserCreate(**base)
 
@@ -52,10 +53,13 @@ def test_phone_valid_and_invalid():
 
 
 def test_optional_fields_default_none():
-    """选填字段不传时为 None，不影响创建。"""
-    user = _create()
-    assert user.phone is None
-    assert user.nickname is None
+    """新注册可省略内部用户名和头像；身份绑定字段、昵称均为必填。"""
+    user = _create(username=None)
+    assert user.username is None
+    assert user.avatar is None
+    for field in ("student_id", "phone", "nickname"):
+        with pytest.raises(ValidationError):
+            _create(**{field: None})
 
 
 def test_nickname_blank_rejected():
