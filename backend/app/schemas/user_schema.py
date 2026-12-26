@@ -181,3 +181,13 @@ class UserResponse(BaseModel):
     def identity_bound(self) -> bool:
         """表示两个标识已绑定，仅代表登记状态。"""
         return bool(self.student_id and self.phone)
+
+    def masked_dump(self) -> dict:
+        """本人资料接口的出参：移除完整手机号，只保留 phone_masked。
+
+        注册/登录响应仍按 UserResponse 原样返回（用户刚提交自己的号码），
+        但个人中心这类会被反复读取、可写入缓存的接口不应带完整号码。
+        """
+        data = self.model_dump()
+        data.pop("phone", None)
+        return data

@@ -333,7 +333,11 @@ def test_registration_login_and_partial_edit(client):
     assert client.put(path, headers=headers, json={"nickname": "新昵称"}).status_code == 200
     profile = client.get(path, headers=headers).json()["data"]
     assert profile["id"] == session["user"]["id"]
-    assert (profile["nickname"], profile["phone"]) == ("新昵称", created.json()["data"]["phone"])
+    # #128 本人资料接口只返回脱敏号码，完整 phone 不再出现在 /api/user/info。
+    assert profile["nickname"] == "新昵称"
+    assert "phone" not in profile
+    phone = created.json()["data"]["phone"]
+    assert profile["phone_masked"] == phone[:3] + "****" + phone[-4:]
     assert profile["student_id"] == created.json()["data"]["student_id"]
     assert profile["interest_tags"] == ["阅读", "运动"]
     assert not {"password", "password_hash", "openid", "is_active"} & profile.keys()
@@ -377,7 +381,13 @@ def test_self_service_cannot_write_another_profile(client):
     valid = login_user(client, "owner01").json()["data"]["access_token"]
     reread = client.get(path, headers={"Authorization": "Bearer " + valid})
     assert reread.status_code == 200
-    assert reread.json()["data"] == owner
+    # 本人资料接口已按 #128 收紧为脱敏出参，比对身份字段而不是整份响应
+    data = reread.json()["data"]
+    assert (data["id"], data["username"], data["student_id"]) == (
+        owner["id"], owner["username"], owner["student_id"]
+    )
+    assert data["phone_masked"] == owner["phone_masked"]
+    assert "phone" not in data
 
 
 def test_avatar_roundtrip(client):

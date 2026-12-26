@@ -108,7 +108,7 @@ def get_user_info(
     return {
         "code": 200,
         "msg": "查询成功",
-        "data": UserResponse.model_validate(user).model_dump(),
+        "data": UserResponse.model_validate(user).masked_dump(),
     }
 
 
@@ -135,5 +135,5 @@ def update_user_info(
     return {
         "code": 200,
         "msg": "用户信息修改成功",
-        "data": UserResponse.model_validate(user).model_dump(),
+        "data": UserResponse.model_validate(user).masked_dump(),
     }
