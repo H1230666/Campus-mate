@@ -34,6 +34,8 @@ def setup():
 
     app.dependency_overrides[get_db] = override_db
     with TestClient(app) as client:
+        # 旧账号场景需要直接往库里塞数据，factory 挂在 client 上供用例取用。
+        client.factory = factory
         yield client
     engine.dispose()
 
@@ -92,34 +94,39 @@ def test_profile_update_response_is_masked_too(setup):
     assert data["nickname"] == "新昵称"
 
 
-def test_legacy_account_without_identifiers_reports_unbound(setup, monkeypatch):
-    """旧账号没有学号/手机号时 identity_bound 为 False，页面据此提示未绑定。"""
+def test_legacy_account_without_identifiers_reports_unbound(setup):
+    """只有用户名的旧账号：能正常登录，本人资料明确显示未绑定且不给完整号码。"""
 
-    from app.repositories import user_repo
     from app.services.user_service import password_hash
 
     client = setup
-    monkeypatch.setattr(
-        user_repo,
-        "get_user_by_username",
-        lambda db, username: db.query(User).filter(User.username == "legacy01").first(),
-    )
-    original = user_repo.create_user
+    with client.factory() as db:
+        db.add(
+            User(
+                username="legacy01",
+                nickname="旧用户",
+                password_hash=password_hash.hash("legacy-only-123"),
+                phone=None,
+            )
+        )
+        db.commit()
 
-    def create_without_identifiers(db, user):
-        user.student_id = None
-        user.phone = None
-        user.username = "legacy01"
-        user.password_hash = password_hash.hash("test-only-123")
-        return original(db, user)
-
-    monkeypatch.setattr(user_repo, "create_user", create_without_identifiers)
-    assert register(client).status_code == 200
-
+    # 旧账号走 username 登录契约，而不是学号/手机号入口
     login = client.post(
-        "/api/user/login", json={"account": "legacy01", "password": "test-only-123"}
+        "/api/user/login", json={"username": "legacy01", "password": "legacy-only-123"}
     )
-    assert login.status_code in (200, 401)
+    assert login.status_code == 200, login.text
+    token = login.json()["data"]["access_token"]
+
+    data = client.get(
+        "/api/user/info", headers={"Authorization": "Bearer " + token}
+    ).json()["data"]
+
+    assert data["identity_bound"] is False
+    assert data["student_id"] is None
+    assert data["phone_masked"] is None
+    assert "phone" not in data
+    assert data["username"] == "legacy01"
 
 
 # ---------- 兴趣标签 ----------

@@ -381,12 +381,10 @@ def test_self_service_cannot_write_another_profile(client):
     valid = login_user(client, "owner01").json()["data"]["access_token"]
     reread = client.get(path, headers={"Authorization": "Bearer " + valid})
     assert reread.status_code == 200
-    # 本人资料接口已按 #128 收紧为脱敏出参，比对身份字段而不是整份响应
+    # 契约收紧只影响完整手机号：预期资料去掉 phone 后应与响应完全一致，
+    # 昵称、头像、兴趣标签等可编辑字段一律不能被他人改写。
     data = reread.json()["data"]
-    assert (data["id"], data["username"], data["student_id"]) == (
-        owner["id"], owner["username"], owner["student_id"]
-    )
-    assert data["phone_masked"] == owner["phone_masked"]
+    assert data == {key: value for key, value in owner.items() if key != "phone"}
     assert "phone" not in data
 
 
