@@ -1,0 +1,33 @@
+<view class="page">
+  <view class="card">
+    <view class="title">头像选择 · 上传 · 回显</view>
+    <view class="subtitle">C 组 #127 验收页；D 组集成个人中心后可整页删除</view>
+
+    <avatar-picker
+      avatar="{{avatar}}"
+      bind:updated="onAvatarUpdated"
+    />
+
+    <view class="status">
+      <view class="row">
+        <text class="label">当前地址</text>
+        <text class="value" bindtap="copyAvatar">{{avatar || '（暂无，使用默认头像）'}}</text>
+      </view>
+      <view class="row" wx:if="{{updatedAt}}">
+        <text class="label">最近更新</text>
+        <text class="value">{{updatedAt}}</text>
+      </view>
+      <view class="row error" wx:if="{{loadError}}">
+        <text>{{loadError}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="title small">验收要点</view>
+    <view class="point">1. 选择后先预览，点「取消」原头像不变</view>
+    <view class="point">2. 点「确认更换」后头像立即变化</view>
+    <view class="point">3. 杀掉小程序重进，头像仍是新头像</view>
+    <view class="point">4. 传超大图 / 非图片，提示重试且原头像保留</view>
+  </view>
+</view>

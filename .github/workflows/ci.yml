@@ -60,3 +60,6 @@ jobs:
 
       - name: Square interaction regression
         run: node frontend/tests/square.test.cjs
+
+      - name: Avatar picker regression (#127)
+        run: node --test frontend/tests/avatar.test.cjs

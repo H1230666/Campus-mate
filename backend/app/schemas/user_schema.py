@@ -71,8 +71,8 @@ class UserCreate(BaseModel):
     @field_validator("avatar")
     @classmethod
     def validate_image_url(cls, value: str | None) -> str | None:
-        if value and not re.fullmatch(r"https://[A-Za-z0-9.-]+/[^\s<>]+", value):
-            raise ValueError("请填写 HTTPS 图片链接")
+        if value and not re.fullmatch(r"https?://[A-Za-z0-9.-]+(?::\d{1,5})?/[^\s<>]+", value):
+            raise ValueError("请填写 HTTP(S) 图片链接")
         return value or None
 
 
@@ -116,8 +116,8 @@ class UserUpdate(BaseModel):
     @field_validator("avatar")
     @classmethod
     def validate_image_url(cls, value: str | None) -> str | None:
-        if value and not re.fullmatch(r"https://[A-Za-z0-9.-]+/[^\s<>]+", value):
-            raise ValueError("请填写 HTTPS 图片链接")
+        if value and not re.fullmatch(r"https?://[A-Za-z0-9.-]+(?::\d{1,5})?/[^\s<>]+", value):
+            raise ValueError("请填写 HTTP(S) 图片链接")
         return value or None
 
     @field_validator("phone")

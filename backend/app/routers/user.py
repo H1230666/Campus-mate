@@ -2,14 +2,15 @@
 
 import os
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
+from app.core.avatar import max_bytes
 from app.core.security import get_current_user_id
 from app.db.session import get_db
 from app.schemas.user_auth_schema import LoginRequest, WxLoginRequest
 from app.schemas.user_schema import ProfileUpdateRequest, UserCreate, UserResponse
-from app.services import user_service
+from app.services import avatar_service, user_service
 
 router = APIRouter(prefix="/api/user", tags=["用户认证模块"])
 
@@ -136,4 +137,23 @@ def update_user_info(
         "code": 200,
         "msg": "用户信息修改成功",
         "data": UserResponse.model_validate(user).model_dump(),
+    }
+
+
+@router.post("/avatar", summary="上传头像（需登录）")
+async def upload_avatar(
+    file: UploadFile = File(..., description="JPG/PNG/WEBP，不超过 2MB"),
+    user_id: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> dict:
+    """上传并立即生效：只允许改自己的头像，返回持久化后的绝对地址。"""
+
+    # 多读 1 字节即可判断是否超限，不把超大文件整个读进内存。
+    raw = await file.read(max_bytes() + 1)
+    avatar_url = avatar_service.save_avatar(db, user_id, raw)
+
+    return {
+        "code": 200,
+        "msg": "头像上传成功",
+        "data": {"avatar": avatar_url},
     }
