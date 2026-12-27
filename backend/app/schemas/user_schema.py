@@ -31,7 +31,6 @@ class UserCreate(BaseModel):
     password: str = Field(min_length=6, max_length=32, description="密码，6-32 个字符，首尾不能有空格")
     nickname: str = Field(min_length=1, max_length=32, description="昵称")
     phone: str = Field(min_length=11, max_length=11, description="绑定手机号字符串")
-    avatar: str | None = Field(default=None, max_length=255, description="头像链接")
 
     @field_validator("username")
     @classmethod
@@ -68,13 +67,6 @@ class UserCreate(BaseModel):
             raise ValueError("昵称限1至32个汉字、字母、数字、下划线或短横线")
         return v
 
-    @field_validator("avatar")
-    @classmethod
-    def validate_image_url(cls, value: str | None) -> str | None:
-        if value and not re.fullmatch(r"https?://[A-Za-z0-9.-]+(?::\d{1,5})?/[^\s<>]+", value):
-            raise ValueError("请填写 HTTP(S) 图片链接")
-        return value or None
-
 
 class UserUpdate(BaseModel):
     """用户自助修改入参：只允许改资料字段。
@@ -96,7 +88,8 @@ class UserUpdate(BaseModel):
 
     nickname: str | None = Field(default=None, max_length=32, description="昵称")
     phone: str | None = Field(default=None, description="手机号，11 位，1 开头")
-    avatar: str | None = Field(default=None, max_length=255, description="头像链接")
+    # 头像不在此开放：唯一写入口是 POST /api/user/avatar，格式/体积/EXIF 都校验过。
+    # 留一个 URL 字段等于绕过整条上传链路，可以把头像指到任意外部图片（含跟踪像素）。
 
     @model_validator(mode="before")
     @classmethod
@@ -112,13 +105,6 @@ class UserUpdate(BaseModel):
         if not value or not re.fullmatch(r"[一-鿿a-zA-Z0-9_-]{1,32}", value):
             raise ValueError("昵称限1至32个汉字、字母、数字、下划线或短横线")
         return value
-
-    @field_validator("avatar")
-    @classmethod
-    def validate_image_url(cls, value: str | None) -> str | None:
-        if value and not re.fullmatch(r"https?://[A-Za-z0-9.-]+(?::\d{1,5})?/[^\s<>]+", value):
-            raise ValueError("请填写 HTTP(S) 图片链接")
-        return value or None
 
     @field_validator("phone")
     @classmethod

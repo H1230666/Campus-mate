@@ -25,18 +25,24 @@ Component({
     pendingPath: '',
     pendingSize: 0,
     uploading: false,
-    error: ''
+    error: '',
+    // 与 maxSize 属性联动，避免提示文案写死 2MB
+    maxSizeText: avatarUtil.formatSize(avatarUtil.MAX_AVATAR_BYTES)
   },
 
   observers: {
     avatar(value) {
       this.syncAvatar(value)
+    },
+    maxSize(value) {
+      this.setData({ maxSizeText: avatarUtil.formatSize(value) })
     }
   },
 
   lifetimes: {
     attached() {
       this.syncAvatar(this.properties.avatar)
+      this.setData({ maxSizeText: avatarUtil.formatSize(this.properties.maxSize) })
       this.restoreCache()
     }
   },
@@ -164,7 +170,17 @@ Component({
       }
     },
 
+    /** 上传途中退出或切账号时，响应不再属于当前会话，直接丢弃。 */
+    isStaleResponse(token) {
+      return session.currentToken() !== token
+    },
+
     onUploaded(url, token) {
+      if (this.isStaleResponse(token)) {
+        // 会话已换：不覆写 displayUrl、不写缓存、也不再抛 update 事件
+        this.setData({ uploading: false, pendingPath: '', pendingSize: 0 })
+        return
+      }
       if (!avatarUtil.isHttpUrl(url)) {
         this.setData({ uploading: false })
         toast('头像地址无效，请重试')
@@ -195,10 +211,14 @@ Component({
         session.unauthorized(token)
         return
       }
+      if (this.isStaleResponse(token)) return
       const message = (body && body.msg) || ''
       let hint = '头像上传失败，请重试'
-      if (statusCode === 400 && /不能超过/.test(message)) {
+      // 服务端三类 400 的 msg 都含「图片」，顺序必须先判体积与像素，否则会被格式分支吃掉
+      if (/不能超过/.test(message)) {
         hint = '头像图片太大，请换一张更小的图片'
+      } else if (/像素|尺寸过大/.test(message)) {
+        hint = '图片尺寸过大，请换一张更小的图片'
       } else if (statusCode === 400 && /格式|图片/.test(message)) {
         hint = '仅支持 JPG、PNG、WEBP 图片'
       } else if (statusCode >= 500) {

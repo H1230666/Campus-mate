@@ -33,9 +33,13 @@ function loadComponent(session, wx) {
 }
 
 function createHarness(options = {}) {
-  const calls = { uploads: [], toasts: [], previews: [], cache: null, redirects: 0 }
+  const calls = { uploads: [], toasts: [], previews: [], cache: null, redirects: 0, deferred: null }
+  // token 可变：用来模拟「请求发出后会话变了」的时序
+  const sessionState = {
+    token: options.token === undefined ? 'token-1' : options.token
+  }
   const session = {
-    currentToken: () => (options.token === undefined ? 'token-1' : options.token),
+    currentToken: () => sessionState.token,
     currentUserId: () => options.userId || '7',
     redirect: () => {
       calls.redirects += 1
@@ -77,6 +81,11 @@ function createHarness(options = {}) {
     uploadFile(payload) {
       calls.uploads.push(payload)
       const response = options.uploadResponse
+      if (options.deferUpload) {
+        // 把回调挂起来，由用例在「会话已切换」之后再手动触发
+        calls.deferred = payload
+        return
+      }
       if (response === 'fail') {
         payload.fail({ errMsg: 'uploadFile:fail' })
         return
@@ -105,7 +114,16 @@ function createHarness(options = {}) {
   if (config.lifetimes && config.lifetimes.attached) {
     config.lifetimes.attached.call(instance)
   }
-  return { instance, calls, config, storage, wx }
+  return {
+    instance,
+    calls,
+    config,
+    storage,
+    wx,
+    setToken(token) {
+      sessionState.token = token
+    }
+  }
 }
 
 const OK_RESPONSE = {
@@ -256,4 +274,59 @@ test('微信头像先读文件大小再决定是否进入预览', () => {
   instance.onChooseAvatar({ detail: { avatarUrl: '/tmp/wx.png' } })
   assert.equal(instance.data.pendingPath, '/tmp/wx.png')
   assert.equal(calls.uploads.length, 0)
+})
+
+test('上传途中切换账号：旧响应不覆写头像、不写缓存、不抛事件', () => {
+  const h = createHarness({
+    properties: { avatar: 'https://cdn.test/old.png' },
+    album: { tempFilePath: '/tmp/new.png', size: 2048 },
+    deferUpload: true
+  })
+  h.instance.chooseFromAlbum()
+  h.instance.confirmUpload()
+  assert.equal(h.calls.uploads[0].header.Authorization, 'Bearer token-1')
+  assert.equal(h.instance.data.uploading, true)
+
+  // 响应回来前会话已经换了（退出 / 换号）
+  h.setToken('token-2')
+  h.calls.deferred.success(OK_RESPONSE)
+
+  assert.equal(h.instance.data.displayUrl, 'https://cdn.test/old.png')
+  assert.equal(h.instance.data.uploading, false)
+  assert.equal(h.instance.data.pendingPath, '')
+  assert.equal(h.instance.events.length, 0)
+  assert.equal(h.calls.cache, null)
+})
+
+test('像素超限与体积超限的提示要分开', () => {
+  const pixels = createHarness({
+    album: { tempFilePath: '/tmp/big.png', size: 2048 },
+    uploadResponse: {
+      statusCode: 400,
+      data: JSON.stringify({
+        code: 400,
+        msg: '图片尺寸过大，请选择 4000 万像素以内的图片',
+        data: null
+      })
+    }
+  })
+  pixels.instance.chooseFromAlbum()
+  pixels.instance.confirmUpload()
+  assert.match(pixels.instance.data.error, /尺寸/)
+
+  const format = createHarness({
+    album: { tempFilePath: '/tmp/fake.png', size: 2048 },
+    uploadResponse: {
+      statusCode: 400,
+      data: JSON.stringify({ code: 400, msg: '图片格式不正确，请选择 JPG/PNG/WEBP 图片', data: null })
+    }
+  })
+  format.instance.chooseFromAlbum()
+  format.instance.confirmUpload()
+  assert.match(format.instance.data.error, /JPG/)
+})
+
+test('提示文案跟随 maxSize 属性，不写死 2MB', () => {
+  const { instance } = createHarness({ properties: { maxSize: 1024 * 1024 } })
+  assert.equal(instance.data.maxSizeText, '1MB')
 })

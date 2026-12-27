@@ -11,7 +11,11 @@ function extensionOf(filePath) {
 function formatSize(bytes) {
   const value = Number(bytes)
   if (!Number.isFinite(value) || value <= 0) return ''
-  if (value >= 1024 * 1024) return (value / (1024 * 1024)).toFixed(1) + 'MB'
+  if (value >= 1024 * 1024) {
+    const mb = value / (1024 * 1024)
+    // 2MB 就显示 2MB，别写成 2.0MB
+    return (Number.isInteger(mb) ? String(mb) : mb.toFixed(1)) + 'MB'
+  }
   return Math.ceil(value / 1024) + 'KB'
 }
 

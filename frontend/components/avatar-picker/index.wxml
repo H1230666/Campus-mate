@@ -28,12 +28,12 @@
         class="btn primary"
         bindtap="confirmUpload"
         loading="{{uploading}}"
-        disabled="{{uploading}}"
+        disabled="{{uploading || disabled}}"
       >确认更换</button>
       <button class="btn" bindtap="cancelPending" disabled="{{uploading}}">取消</button>
     </view>
   </view>
 
   <view class="error" wx:if="{{error}}">{{error}}</view>
-  <view class="hint">支持 JPG、PNG、WEBP，不超过 2MB；上传成功后可退出重进验证是否保留。</view>
+  <view class="hint">支持 JPG、PNG、WEBP，不超过 {{maxSizeText}}；上传成功后可退出重进验证是否保留。</view>
 </view>

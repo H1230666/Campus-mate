@@ -2,6 +2,7 @@
 
 import io
 import re
+import threading
 import uuid
 from pathlib import Path
 
@@ -15,6 +16,10 @@ from app.repositories import user_repo
 
 #: 只允许删除本服务生成的文件名，避免历史数据里的任意路径被当成文件删掉。
 _STORED_NAME = re.compile(r"[0-9a-f]{32}\.(?:jpg|png|webp)")
+
+#: 同一用户的两次并发上传会各自读到旧的 avatar，导致后写者留孤儿文件。
+#: 单进程部署下用一把锁把「落盘 + 更新 + 删旧」串起来，避免孤儿文件。
+_WRITE_LOCK = threading.Lock()
 
 _FORMAT_HINT = "图片格式不正确，请选择 JPG/PNG/WEBP 图片"
 
@@ -99,7 +104,11 @@ def _remove_previous(url: str | None) -> None:
 
 
 def save_avatar(db: Session, user_id: int, raw: bytes) -> str:
-    """保存头像并更新当前用户，返回可访问的绝对地址。"""
+    """保存头像并更新当前用户，返回落库的相对路径。
+
+    库里存 ``/static/avatars/<name>`` 而不是绝对地址：真机访问时 host 是局域网
+    IP，换域名后历史记录也不该失效，绝对地址统一在出参时按请求拼。
+    """
 
     user = user_repo.get_user_by_id(db, user_id)
     if user is None:
@@ -111,21 +120,30 @@ def save_avatar(db: Session, user_id: int, raw: bytes) -> str:
 
     # 文件名与用户无关、随机生成：避免猜出他人头像地址，也避免覆盖同名文件。
     filename = f"{uuid.uuid4().hex}{suffix}"
+    relative = f"{URL_PREFIX}/{filename}"
     directory = Path(avatar_cfg.storage_dir())
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / filename
-    path.write_bytes(data)
 
-    previous = user.avatar
-    user.avatar = f"{avatar_cfg.public_base()}{URL_PREFIX}/{filename}"
-    try:
-        user_repo.update_user(db, user)
-    except Exception:
-        path.unlink(missing_ok=True)
-        raise
+    # 先结束前面那次只读查询的事务：并发请求各自持有 SQLite 共享锁时，
+    # 写事务会互相等待直到超时；放锁后再排队，锁的持有窗口只剩真正写库那段。
+    db.rollback()
 
-    _remove_previous(previous)
-    return user.avatar
+    with _WRITE_LOCK:
+        # 拿到锁后再读一次旧值：并发上传时另一个请求可能刚改过 avatar，
+        # 用会话里的旧快照会把刚写入的文件漏删，留下孤儿文件。
+        db.refresh(user)
+        path.write_bytes(data)
+        previous = user.avatar
+        user.avatar = relative
+        try:
+            user_repo.update_user(db, user)
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+        _remove_previous(previous)
+
+    return relative
 
 
 def resolve_stored_file(filename: str) -> Path:

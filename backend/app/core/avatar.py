@@ -10,6 +10,9 @@ from pathlib import Path
 #: 头像对外路径前缀，与 ``app.routers.avatar`` 的路由前缀保持一致。
 URL_PREFIX = "/static/avatars"
 
+#: 没有请求上下文（脚本、测试直调）时的兜底前缀。
+DEFAULT_PUBLIC_BASE = "http://127.0.0.1:8000"
+
 #: 默认上限 2MB，与 #127 的验收要求一致；可用 ``AVATAR_MAX_BYTES`` 覆盖。
 DEFAULT_MAX_BYTES = 2 * 1024 * 1024
 
@@ -32,11 +35,35 @@ def storage_dir() -> Path:
     return Path(__file__).resolve().parents[2] / "static" / "avatars"
 
 
-def public_base() -> str:
-    """拼接对外地址的前缀，默认本地后端地址。"""
+def public_base(request=None) -> str:
+    """头像对外地址的前缀。
 
-    base = (os.getenv("AVATAR_PUBLIC_BASE") or "http://127.0.0.1:8000").strip()
-    return base.rstrip("/")
+    优先级：``AVATAR_PUBLIC_BASE`` 显式配置 > 本次请求的 host > 本地默认值。
+
+    数据库只存相对路径（``/static/avatars/<name>``），绝对地址在出参时现拼：
+    模拟器、真机、局域网、域名换绑都能自动对上，历史记录也不会因为换地址失效。
+    显式配置用于反向代理改写 host 的场景，此时以配置为准。
+    """
+
+    base = (os.getenv("AVATAR_PUBLIC_BASE") or "").strip()
+    if base:
+        return base.rstrip("/")
+    if request is not None:
+        return str(request.base_url).rstrip("/")
+    return DEFAULT_PUBLIC_BASE
+
+
+def public_url(path: str | None, request=None) -> str | None:
+    """把库里的头像值转成对外可访问地址。
+
+    相对路径现拼绝对地址；历史绝对地址与外链原样返回，不做改写。
+    """
+
+    if not path:
+        return path
+    if path.startswith("/"):
+        return f"{public_base(request)}{path}"
+    return path
 
 
 def max_bytes() -> int:

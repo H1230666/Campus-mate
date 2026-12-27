@@ -7,8 +7,7 @@
     "pages/invitation/index",
     "pages/profile/index",
     "pages/register/index",
-    "pages/error/error",
-    "pages/avatar-demo/index"
+    "pages/error/error"
   ],
   "window": {
     "backgroundTextStyle": "light",

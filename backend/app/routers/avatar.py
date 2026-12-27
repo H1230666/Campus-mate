@@ -16,5 +16,6 @@ def read_avatar(filename: str) -> FileResponse:
     path = avatar_service.resolve_stored_file(filename)
     return FileResponse(
         path,
-        headers={"Cache-Control": "public, max-age=86400"},
+        # 文件名随机且内容不可变（换头像换名字），加 immutable 让浏览器不再回源校验。
+        headers={"Cache-Control": "public, max-age=86400, immutable"},
     )
