@@ -148,11 +148,10 @@ test('保存成功后才把草稿提交为展示标签', async () => {
   const req = page.last()
   assert.equal(req.method, 'PUT')
   // 页面在 vm 里构造 payload，跨 realm 比较前先转成普通对象
-  assert.deepEqual(JSON.parse(JSON.stringify(req.payload)), {
-    nickname: '新昵称',
-    avatar: null,
-    interest_tags: ['摄影', '考研']
-  })
+  const payload = JSON.parse(JSON.stringify(req.payload))
+  assert.deepEqual(payload, { nickname: '新昵称', interest_tags: ['摄影', '考研'] })
+  // 头像由 avatar-picker 自行持久化，保存资料时不能再带 avatar 覆盖它
+  assert.equal('avatar' in payload, false)
 
   req.resolve(profilePayload({ nickname: '新昵称', interest_tags: ['摄影', '考研'] }))
   await tick()
@@ -190,18 +189,26 @@ test('标签加到第六个被拦下，草稿仍保留前五个', async () => {
   assert.match(page.view.data.tagError, /最多 5 个/)
 })
 
-test('头像链接不合法时不发请求', async () => {
+test('头像组件回传后页面即时回显并同步缓存', async () => {
   const page = load()
   page.view.onShow()
   page.last().resolve(profilePayload())
   await tick()
 
-  const before = page.requests.length
-  page.view.goEdit()
-  page.view.editImage({ detail: { value: 'http://insecure/avatar.png' } })
-  page.view.saveProfile()
+  // avatar-picker 的 updated 事件契约：detail.avatar 为服务端持久化地址
+  page.view.onAvatarUpdated({ detail: { avatar: 'https://cdn.example.com/avatar/7.png' } })
 
-  assert.equal(page.requests.length, before)
+  assert.equal(page.view.data.avatar, 'https://cdn.example.com/avatar/7.png')
+  assert.equal(page.store.profileCache.avatar, 'https://cdn.example.com/avatar/7.png')
+})
+
+test('头像回调缺少地址时不改页面状态', async () => {
+  const page = load()
+  page.view.setData({ avatar: 'https://cdn.example.com/old.png' })
+
+  page.view.onAvatarUpdated({ detail: {} })
+
+  assert.equal(page.view.data.avatar, 'https://cdn.example.com/old.png')
 })
 
 // ---------- 退出登录与缓存清理 ----------
@@ -344,16 +351,7 @@ test('422 用统一文案而不是后端原始校验信息', async () => {
   })
 })
 
-// ---------- 头像回调（待 #127 组件接入） ----------
-
-test('头像更新回调写入页面并刷新缓存', () => {
-  const page = load({ profileCache: { nickname: '测试用户', avatar: '' } })
-
-  page.view.onAvatarUpdated('https://cdn/new-avatar.png')
-
-  assert.equal(page.view.data.avatar, 'https://cdn/new-avatar.png')
-  assert.equal(page.store.profileCache.avatar, 'https://cdn/new-avatar.png')
-})
+// ---------- 头像组件接入（#127 avatar-picker） ----------
 
 ;(async () => {
   let failed = 0

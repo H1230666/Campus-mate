@@ -44,8 +44,8 @@
     <view class="field-label">昵称</view>
     <input class="field" placeholder="1 至 32 个汉字、字母、数字、下划线或短横线" maxlength="32" value="{{nameInput}}" bindinput="editName"/>
 
-    <view class="field-label">头像链接</view>
-    <input class="field" placeholder="https:// 开头的图片地址，留空则使用默认头像" maxlength="255" value="{{imageInput}}" bindinput="editImage"/>
+    <view class="field-label">头像</view>
+    <avatar-picker avatar="{{avatar}}" disabled="{{saving}}" bind:updated="onAvatarUpdated"/>
 
     <view class="field-label">兴趣标签（最多 5 个，合计不超过 128 个字符）</view>
     <view class="tag-editor">
