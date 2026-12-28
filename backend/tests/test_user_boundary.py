@@ -53,10 +53,16 @@ def test_phone_valid_and_invalid():
 
 
 def test_optional_fields_default_none():
-    """新注册可省略内部用户名和头像；身份绑定字段、昵称均为必填。"""
+    """新注册可省略内部用户名；身份绑定字段、昵称均为必填。
+
+    头像不在注册入参里（唯一写入口是上传接口），传了应当被拒绝。
+    """
+
     user = _create(username=None)
     assert user.username is None
-    assert user.avatar is None
+    assert not hasattr(user, "avatar")
+    with pytest.raises(ValidationError):
+        _create(avatar="https://example.org/a.png")
     for field in ("student_id", "phone", "nickname"):
         with pytest.raises(ValidationError):
             _create(**{field: None})

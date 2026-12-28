@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "头像组件验收",
+  "usingComponents": {
+    "avatar-picker": "/components/avatar-picker/index"
+  }
+}

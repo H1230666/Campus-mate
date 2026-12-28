@@ -10,3 +10,6 @@ ruff>=0.6,<1
 python-jose[cryptography]>=3.3,<4
 pwdlib[argon2]>=0.2,<1
 python-dotenv>=1.0,<2
+# 头像上传（#127）：multipart 解析 + 图片真实格式校验与重编码
+python-multipart>=0.0.9,<1
+pillow>=10.4,<12

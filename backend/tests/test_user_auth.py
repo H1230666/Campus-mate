@@ -380,17 +380,20 @@ def test_self_service_cannot_write_another_profile(client):
     assert reread.json()["data"] == owner
 
 
-def test_avatar_roundtrip(client):
+def test_profile_update_keeps_avatar_untouched(client):
+    """头像不再由资料接口写入：改昵称不动头像，硬塞 avatar 一律 422。"""
+
     register_user(client)
     token = login_user(client).json()["data"]["access_token"]
     headers = {"Authorization": "Bearer " + token}
-    for avatar in ["https://example.org/a.png", None]:
-        payload = {"nickname": "校园_01", "avatar": avatar}
-        assert client.put("/api/user/info", headers=headers, json=payload).status_code == 200
-        data = client.get("/api/user/info", headers=headers).json()["data"]
-        assert payload.items() <= data.items()
-    r = client.put("/api/user/info", headers=headers, json={"avatar": "javascript:bad"})
-    assert r.status_code in (400, 422)
+
+    assert client.put("/api/user/info", headers=headers, json={"nickname": "校园_01"}).status_code == 200
+    data = client.get("/api/user/info", headers=headers).json()["data"]
+    assert data["nickname"] == "校园_01"
+    assert data["avatar"] is None
+
+    for avatar in ["https://example.org/a.png", "javascript:bad", None]:
+        assert client.put("/api/user/info", headers=headers, json={"avatar": avatar}).status_code == 422
 
 
 def test_business_route_uses_bearer(client, monkeypatch):
