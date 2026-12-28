@@ -58,5 +58,5 @@ jobs:
         run: |
           find frontend -name '*.js' -print0 | xargs -0 -n1 node --check
 
-      - name: Square interaction regression
-        run: node frontend/tests/square.test.cjs
+      - name: Frontend interaction regression
+        run: node --test frontend/tests/*.test.cjs
