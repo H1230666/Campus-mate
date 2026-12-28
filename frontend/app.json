@@ -1,6 +1,7 @@
 {
   "pages": [
     "pages/login/login",
+    "pages/signup/index",
     "pages/square/index",
     "pages/publish/index",
     "pages/drafts/index",
