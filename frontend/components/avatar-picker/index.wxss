@@ -1,0 +1,100 @@
+.avatar-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24rpx 0;
+}
+
+.avatar-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.avatar-box {
+  width: 160rpx;
+  height: 160rpx;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #eef1f6;
+  border: 2rpx solid #dfe4ec;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.avatar-img {
+  width: 160rpx;
+  height: 160rpx;
+}
+
+.avatar-default-text {
+  font-size: 72rpx;
+  line-height: 1;
+  color: #9aa4b2;
+}
+
+.stage-tip {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: #8b93a1;
+}
+
+.tip-strong {
+  color: #2f6bff;
+}
+
+.actions {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 24rpx;
+}
+
+.btn {
+  margin: 0;
+  padding: 0 28rpx;
+  height: 64rpx;
+  line-height: 64rpx;
+  font-size: 26rpx;
+  border-radius: 32rpx;
+  background: #f2f4f8;
+  color: #2a3140;
+}
+
+.btn::after {
+  border: none;
+}
+
+.btn.ghost {
+  background: #f2f4f8;
+  color: #2a3140;
+}
+
+.btn.primary {
+  background: #2f6bff;
+  color: #ffffff;
+}
+
+.pending {
+  margin-top: 20rpx;
+}
+
+.pending-actions {
+  display: flex;
+  gap: 20rpx;
+}
+
+.error {
+  margin-top: 16rpx;
+  font-size: 24rpx;
+  color: #d64545;
+}
+
+.hint {
+  margin-top: 16rpx;
+  padding: 0 40rpx;
+  font-size: 22rpx;
+  line-height: 1.6;
+  color: #9aa4b2;
+  text-align: center;
+}

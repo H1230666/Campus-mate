@@ -166,3 +166,9 @@ htmlcov/
 # SQLite local databases (v0.2)
 backend/*.db
 backend/*.db-*
+
+# 本地虚拟环境（后端联调用）
+.venv/
+
+# 头像上传目录（#127）：运行时产物，不入库
+backend/static/avatars/

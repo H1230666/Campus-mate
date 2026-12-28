@@ -2,14 +2,24 @@
 
 import os
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Request,
+    UploadFile,
+    status,
+)
 from sqlalchemy.orm import Session
 
+from app.core import avatar as avatar_cfg
+from app.core.avatar import max_bytes
 from app.core.security import get_current_user_id
 from app.db.session import get_db
 from app.schemas.user_auth_schema import LoginRequest, WxLoginRequest
 from app.schemas.user_schema import ProfileUpdateRequest, UserCreate, UserResponse
-from app.services import user_service
+from app.services import avatar_service, user_service
 
 router = APIRouter(prefix="/api/user", tags=["用户认证模块"])
 
@@ -17,9 +27,30 @@ router = APIRouter(prefix="/api/user", tags=["用户认证模块"])
 MOCK_WX_LOGIN = os.getenv("APP_ENV", "dev").strip().lower() == "dev"
 
 
+def _user_payload(user, request: Request, masked: bool = False) -> dict:
+    """用户出参统一在这里拼头像地址。
+
+    库里的 avatar 是相对路径，绝对地址按本次请求的 host 现拼：模拟器拿到
+    127.0.0.1，真机拿到局域网 IP，配了 ``AVATAR_PUBLIC_BASE`` 则以配置为准。
+
+    ``masked=True`` 用于个人资料接口（GET/PUT /info）：出参不带完整手机号，
+    只给 ``phone_masked``。注册/登录仍返回完整 ``phone``，#125/#129 的绑定
+    登录契约依赖它。
+    """
+
+    if isinstance(user, dict):
+        payload = dict(user)
+    else:
+        response = UserResponse.model_validate(user)
+        payload = response.masked_dump() if masked else response.model_dump()
+    payload["avatar"] = avatar_cfg.public_url(payload.get("avatar"), request)
+    return payload
+
+
 @router.post("/register", summary="账号注册")
 def register(
     payload: UserCreate,
+    request: Request,
     db: Session = Depends(get_db),
 ) -> dict:
     """注册新用户。"""
@@ -29,13 +60,14 @@ def register(
     return {
         "code": 200,
         "msg": "注册成功",
-        "data": UserResponse.model_validate(user).model_dump(),
+        "data": _user_payload(user, request),
     }
 
 
 @router.post("/login", summary="账号密码登录")
 def login(
     payload: LoginRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ) -> dict:
     """账号密码登录。"""
@@ -53,9 +85,7 @@ def login(
         "data": {
             "access_token": result["access_token"],
             "token_type": result["token_type"],
-            "user": UserResponse.model_validate(
-                result["user"]
-            ).model_dump(),
+            "user": _user_payload(result["user"], request),
         },
     }
 
@@ -63,6 +93,7 @@ def login(
 @router.post("/wx-login", summary="微信小程序授权登录")
 async def wx_login(
     req: WxLoginRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ) -> dict:
     """开发环境 Mock 微信登录。"""
@@ -85,13 +116,14 @@ async def wx_login(
         "data": {
             "access_token": result["access_token"],
             "token_type": result["token_type"],
-            "user": result["user"].model_dump(),
+            "user": _user_payload(result["user"].model_dump(), request),
         },
     }
 
 
 @router.get("/info", summary="获取个人信息（需登录）")
 def get_user_info(
+    request: Request,
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -108,13 +140,14 @@ def get_user_info(
     return {
         "code": 200,
         "msg": "查询成功",
-        "data": UserResponse.model_validate(user).masked_dump(),
+        "data": _user_payload(user, request, masked=True),
     }
 
 
 @router.put("/info", summary="修改个人信息（需登录）")
 def update_user_info(
     update_data: ProfileUpdateRequest,
+    request: Request,
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -135,5 +168,25 @@ def update_user_info(
     return {
         "code": 200,
         "msg": "用户信息修改成功",
-        "data": UserResponse.model_validate(user).masked_dump(),
+        "data": _user_payload(user, request, masked=True),
+    }
+
+
+@router.post("/avatar", summary="上传头像（需登录）")
+async def upload_avatar(
+    request: Request,
+    file: UploadFile = File(..., description="JPG/PNG/WEBP，不超过 2MB"),
+    user_id: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> dict:
+    """上传并立即生效：只允许改自己的头像，返回可访问的绝对地址。"""
+
+    # 多读 1 字节即可判断是否超限，不把超大文件整个读进内存。
+    raw = await file.read(max_bytes() + 1)
+    stored = avatar_service.save_avatar(db, user_id, raw)
+
+    return {
+        "code": 200,
+        "msg": "头像上传成功",
+        "data": {"avatar": avatar_cfg.public_url(stored, request)},
     }

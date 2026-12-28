@@ -8,7 +8,7 @@ from app.core.exception_handler import register_exception_handler
 from app.db.seed import seed_demo_data
 from app.db.session import APP_ENV, SessionLocal, init_db
 from app.repositories.invitation_repo import cleanup_expired_drafts
-from app.routers import draft, join, publish, square, status, user
+from app.routers import avatar, draft, join, publish, square, status, user
 from app.services.expiry_service import (
     expire_due_invitations,
     start_expiry_scheduler,
@@ -38,6 +38,8 @@ app.include_router(square.router)
 app.include_router(join.router)
 app.include_router(status.router)
 app.include_router(user.router)
+# 头像文件（#127）：只按服务端生成的文件名返回，不接受任意路径
+app.include_router(avatar.router)
 
 
 @app.get("/health", tags=["meta"])

@@ -43,7 +43,6 @@ def register_user(db: Session, payload: UserCreate) -> User:
         password_hash=hashed_password,
         nickname=payload.nickname,
         phone=payload.phone,
-        avatar=payload.avatar,
         is_active=True,
     )
 

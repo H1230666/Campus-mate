@@ -10,7 +10,7 @@
   <view class="form-box">
     <view class="input-item">
       <view class="icon">👤</view>
-      <input class="input" placeholder="请输入用户名" bindinput="onAccountInput" value="{{account}}"/>
+      <input class="input" placeholder="{{loginAsLegacy ? '请输入旧用户名' : '请输入学号、手机号或用户名'}}" bindinput="onAccountInput" value="{{account}}"/>
     </view>
     <view class="input-item">
       <view class="icon">🔒</view>
@@ -18,6 +18,15 @@
     </view>
 
     <button class="submit-btn" bindtap="accountLogin">登录</button>
+
+    <view class="register-line">
+      <text>还没有账号？</text>
+      <text class="link" bindtap="goRegister">立即注册</text>
+    </view>
+
+    <view class="legacy-line">
+      <text class="legacy-link" bindtap="toggleLegacy">{{loginAsLegacy ? '使用学号/手机号登录' : '旧账号使用用户名登录'}}</text>
+    </view>
 
     <view class="row-line">
       <text class="left-tip">验证码登录</text>
