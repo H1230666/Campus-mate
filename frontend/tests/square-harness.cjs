@@ -20,13 +20,14 @@ function page(relative) {
     Page(value) { definition = value },
     require(name) { return name.includes('square-display') ? display : api },
     wx: { stopPullDownRefresh() {}, navigateTo(opts) { navigation.push(opts.url) },
-      navigateBack() {}, redirectTo(opts) { navigation.push(opts.url) } },
+      navigateBack() {}, redirectTo(opts) { navigation.push(opts.url) },
+      reLaunch(opts) { navigation.push(opts.url) } },
     Promise, Map, Date, Number, String
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, relative), 'utf8'), sandbox)
   definition.data = JSON.parse(JSON.stringify(definition.data))
   definition.setData = values => Object.assign(definition.data, values)
-  return { view: definition, requests, navigation }
+  return { view: definition, requests, navigation, wx: sandbox.wx }
 }
 function item(id, extra = {}) {
   return { id, title: '广场测试邀约', type: 'study', status: 'recruiting', display_status: 'recruiting',

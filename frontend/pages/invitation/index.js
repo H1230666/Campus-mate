@@ -45,7 +45,7 @@ Page({
     const raw = String((options || {}).id || '')
     this.validId = /^[1-9]\d{0,9}$/.test(raw) && Number(raw) <= 2147483647
     if (!this.validId) {
-      this.setData({ loading: false, notFound: true })
+      this.setData({ loading: false, notFound: true, errorMessage: '邀约链接无效，请从广场重新选择' })
       return
     }
     this.invitationId = Number(raw)
@@ -80,12 +80,15 @@ Page({
             typeLabel: TYPE_LABELS[detail.type] || detail.type,
             statusLabel: STATUS_LABELS[detail.status] || detail.status,
             stateClass: `status-${detail.status}`,
-            startTimeText: formatDateTime(detail.start_time)
+            startTimeText: formatDateTime(detail.start_time),
+            membershipHint: detail.is_publisher === true
+              ? '你是本邀约的发起人'
+              : (joined ? '你已在该邀约中' : '')
           },
           participants,
           joined,
           canJoin: !joined && detail.can_join !== false && detail.status === 'recruiting',
-          canLeave: joined && detail.status !== 'finished',
+          canLeave: detail.can_leave === true,
           loading: false
         })
       })
@@ -105,7 +108,7 @@ Page({
   },
 
   onJoin() {
-    if (this.data.actionLoading) return
+    if (this.data.actionLoading || !this.data.canJoin) return
     this.setData({ actionLoading: true })
     api
       .requestAsUser(`/api/invitations/${this.invitationId}/join`, {}, { method: 'POST' })
@@ -121,7 +124,7 @@ Page({
   },
 
   onLeave() {
-    if (this.data.actionLoading) return
+    if (this.data.actionLoading || !this.data.canLeave) return
     wx.showModal({
       title: '退出邀约',
       content: '确定要退出这个邀约吗？',
@@ -148,6 +151,6 @@ Page({
   },
 
   onBack() {
-    wx.navigateBack()
+    wx.navigateBack({ fail: () => wx.reLaunch({ url: '/pages/square/index' }) })
   }
 })

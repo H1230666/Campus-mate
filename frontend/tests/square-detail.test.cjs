@@ -6,6 +6,7 @@ test('detail rejects malformed ids without making an HTTP request', () => {
   for (const id of ['0', '-1', 'NaN', '1.5', '2147483648', '1&x=2', '']) {
     const { view, requests } = page('../pages/invitation/index.js')
     view.onLoad({ id }); assert.equal(view.data.notFound, true); assert.equal(requests.length, 0)
+    assert.match(view.data.errorMessage, /重新选择/)
   }
 })
 
@@ -16,6 +17,43 @@ test('finished detail has a clear label and is not joinable', async () => {
   await tick()
   assert.equal(view.data.detail.statusLabel, '已结束')
   assert.equal(view.data.detail.can_join, false)
+})
+
+test('only eligible members see the leave action', async () => {
+  for (const [status, canLeave] of [['recruiting', false], ['full', true], ['canceled', false]]) {
+    const { view, requests } = page('../pages/invitation/index.js')
+    view.onLoad({ id: '1' })
+    requests[0].resolve(item(1, { status, display_status: status, joined: true,
+      can_join: false, can_leave: canLeave }))
+    await tick()
+    assert.equal(view.data.canJoin, false)
+    assert.equal(view.data.canLeave, canLeave)
+  }
+})
+
+test('detail distinguishes the organizer from signed-up members', async () => {
+  const cases = [
+    { isPublisher: true, joined: true, canJoin: false, canLeave: false, hint: '你是本邀约的发起人' },
+    { isPublisher: false, joined: true, canJoin: false, canLeave: true, hint: '你已在该邀约中' },
+    { isPublisher: false, joined: false, canJoin: true, canLeave: false, hint: '' }
+  ]
+  for (const { isPublisher, joined, canJoin, canLeave, hint } of cases) {
+    const { view, requests } = page('../pages/invitation/index.js')
+    view.onLoad({ id: '1' })
+    requests[0].resolve(item(1, { is_publisher: isPublisher, joined,
+      can_join: canJoin, can_leave: canLeave }))
+    await tick()
+    assert.equal(view.data.detail.membershipHint, hint)
+    assert.equal(view.data.canJoin, canJoin)
+    assert.equal(view.data.canLeave, canLeave)
+  }
+})
+
+test('a detail link without a page underneath can return to the square', () => {
+  const { view, navigation, wx } = page('../pages/invitation/index.js')
+  wx.navigateBack = opts => opts.fail()
+  view.onBack()
+  assert.deepEqual(navigation, ['/pages/square/index'])
 })
 
 test('missing detail is a friendly missing state, not a generic crash', async () => {

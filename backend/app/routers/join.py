@@ -16,7 +16,7 @@ def join_invitation(
 ) -> InvitationOut:
     """报名成功返回更新后的邀约。
 
-    错误码：42001 邀约不存在、42002 名额已满、42003 重复加入、42006 已结束。
+    错误码：42001 邀约不存在、42002 名额已满、42003 重复加入、42005 已取消、42006 已结束。
     """
     return join_service.join(invitation_id, user_id)
 
@@ -30,7 +30,7 @@ def leave_invitation(
 ) -> InvitationOut:
     """退出成功返回更新后的邀约（人数 -1，满员会回到招募中）。
 
-    错误码：42001 不存在、42004 未加入、42006 已结束、42007 发布者不能退出。
+    错误码：42001 不存在、42004 未加入、42005 已取消、42006 已结束、42007 发布者不能退出。
     """
     return join_service.leave(invitation_id, user_id)
 
