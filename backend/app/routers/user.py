@@ -27,17 +27,22 @@ router = APIRouter(prefix="/api/user", tags=["用户认证模块"])
 MOCK_WX_LOGIN = os.getenv("APP_ENV", "dev").strip().lower() == "dev"
 
 
-def _user_payload(user, request: Request) -> dict:
+def _user_payload(user, request: Request, masked: bool = False) -> dict:
     """用户出参统一在这里拼头像地址。
 
     库里的 avatar 是相对路径，绝对地址按本次请求的 host 现拼：模拟器拿到
     127.0.0.1，真机拿到局域网 IP，配了 ``AVATAR_PUBLIC_BASE`` 则以配置为准。
+
+    ``masked=True`` 用于个人资料接口（GET/PUT /info）：出参不带完整手机号，
+    只给 ``phone_masked``。注册/登录仍返回完整 ``phone``，#125/#129 的绑定
+    登录契约依赖它。
     """
 
     if isinstance(user, dict):
         payload = dict(user)
     else:
-        payload = UserResponse.model_validate(user).model_dump()
+        response = UserResponse.model_validate(user)
+        payload = response.masked_dump() if masked else response.model_dump()
     payload["avatar"] = avatar_cfg.public_url(payload.get("avatar"), request)
     return payload
 
@@ -135,7 +140,7 @@ def get_user_info(
     return {
         "code": 200,
         "msg": "查询成功",
-        "data": _user_payload(user, request),
+        "data": _user_payload(user, request, masked=True),
     }
 
 
@@ -163,7 +168,7 @@ def update_user_info(
     return {
         "code": 200,
         "msg": "用户信息修改成功",
-        "data": _user_payload(user, request),
+        "data": _user_payload(user, request, masked=True),
     }
 
 

@@ -1,6 +1,11 @@
 const login = "/pages/login/login"
 const profile = "/pages/profile/index"
 const protectedPaths = [profile, "/pages/publish/index", "/pages/register/index", "/pages/drafts/index"]
+// 缓存 key 与 utils/profile.js 保持一致；这里按 key 直接清，不 require profile：
+// session 会被多个页面的 vm 测试加载，那些 sandbox 不带 require，
+// 顶层多一个 require 会把整份用例拖垮（publish-draft 的 3 个用例就这么红的）。
+const PROFILE_CACHE_KEY = "profileCache"
+const AVATAR_CACHE_KEY = "avatarCache"
 let pending = false
 let target = profile
 
@@ -29,6 +34,12 @@ function currentUserId() {
   return session ? session.userId : ""
 }
 
+function clearSessionCaches() {
+  for (const key of [PROFILE_CACHE_KEY, AVATAR_CACHE_KEY]) {
+    try { wx.removeStorageSync(key) } catch (_) {}
+  }
+}
+
 function redirect(source, expired = true) {
   if (pending) return
   pending = true
@@ -41,6 +52,8 @@ function redirect(source, expired = true) {
   target = protectedPaths.includes(path) ? path + (query ? "?" + query : "") : profile
   wx.removeStorageSync("token")
   wx.removeStorageSync("userId")
+  // 会话结束即清个人资料与头像缓存，防止切换账号后带出上一个用户的数据
+  clearSessionCaches()
   wx.reLaunch({
     url: login,
     success: () => wx.showToast({title: expired ? "登录已失效，请重新登录" : "请先登录", icon:"none"}),

@@ -1,90 +1,236 @@
 .page {
   min-height: 100vh;
-  background: #f6f7fb;
-  padding: 32rpx;
+  padding: 24rpx;
   box-sizing: border-box;
+  background: #f6f7fb;
 }
 
 .card {
   background: #fff;
   border-radius: 24rpx;
   padding: 40rpx 32rpx;
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-shadow: 0 8rpx 24rpx rgba(31, 41, 55, 0.06);
 }
 
 .avatar {
-  width: 140rpx;
-  height: 140rpx;
+  width: 144rpx;
+  height: 144rpx;
   border-radius: 50%;
-  background: #eef0f6;
-  display: block;
-  margin: 0 auto 24rpx;
+  background: #fde8f1;
+  color: #d1467f;
+  font-size: 32rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.avatar-empty {
+  border: 2rpx dashed #f0b3ce;
+  box-sizing: border-box;
 }
 
 .nickname {
+  margin-top: 20rpx;
   font-size: 36rpx;
   font-weight: 600;
-  text-align: center;
-  color: #222;
+  color: #1f2937;
 }
 
-.openid {
-  margin-top: 12rpx;
+.rows {
+  width: 100%;
+  margin-top: 32rpx;
+  border-top: 2rpx solid #f1f2f6;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx 0;
+  border-bottom: 2rpx solid #f1f2f6;
+}
+
+.label {
+  font-size: 28rpx;
+  color: #6b7280;
+}
+
+.value {
+  font-size: 30rpx;
+  color: #1f2937;
+}
+
+.value-muted {
+  color: #9ca3af;
+}
+
+.locked-hint,
+.binding-hint {
+  width: 100%;
+  margin-top: 16rpx;
   font-size: 24rpx;
-  color: #999;
-  text-align: center;
-  word-break: break-all;
+  line-height: 1.6;
+  color: #9ca3af;
+}
+
+.binding-hint {
+  padding: 16rpx 20rpx;
+  border-radius: 12rpx;
+  background: #fff7e6;
+  color: #b45309;
 }
 
 .section-title {
-  margin: 40rpx 0 16rpx;
+  width: 100%;
+  margin-top: 32rpx;
   font-size: 28rpx;
-  color: #666;
+  color: #6b7280;
 }
 
 .tags {
+  width: 100%;
+  margin-top: 16rpx;
   display: flex;
   flex-wrap: wrap;
   gap: 16rpx;
 }
 
 .tag {
-  padding: 8rpx 24rpx;
-  background: #eef4ff;
-  color: #2f6bff;
+  padding: 10rpx 24rpx;
   border-radius: 999rpx;
+  background: #fde8f1;
+  color: #d1467f;
   font-size: 26rpx;
 }
 
 .tag.empty {
-  background: #f1f2f5;
-  color: #999;
+  background: transparent;
+  color: #9ca3af;
+  padding-left: 0;
 }
 
-.loading {
-  padding: 120rpx 0;
-  text-align: center;
-  color: #999;
+.tag.removable {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.tag-remove {
+  font-size: 30rpx;
+  line-height: 1;
+  color: #d1467f;
+  padding: 0 4rpx;
 }
 
 .actions {
-  margin-top: 48rpx;
+  margin-top: 32rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
 }
 
 .btn {
-  margin-bottom: 24rpx;
-  border-radius: 999rpx;
+  width: 100%;
+  height: 88rpx;
+  line-height: 88rpx;
   font-size: 30rpx;
+  border-radius: 16rpx;
   background: #fff;
-  color: #333;
+  color: #374151;
+  border: 2rpx solid #e5e7eb;
 }
 
 .btn.primary {
-  background: #2f6bff;
+  background: #d1467f;
   color: #fff;
+  border-color: #d1467f;
 }
 
-.mask {position:fixed;top:0;bottom:0;left:0;right:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:20}
-.sheet {background:#fff;border-radius:28rpx;padding:40rpx;width:76%;font-weight:600}
-.sheet input {margin:26rpx 0;padding:22rpx;background:#f4f6fa;border-radius:14rpx;font-weight:400}
-.sheet button {margin-top:18rpx}
+.btn.add {
+  width: 160rpx;
+  height: 80rpx;
+  line-height: 80rpx;
+  margin-left: 16rpx;
+  background: #fde8f1;
+  color: #d1467f;
+  border-color: #f7c7dc;
+}
+
+.btn.retry {
+  margin-top: 24rpx;
+  width: 280rpx;
+}
+
+.state {
+  padding: 80rpx 0;
+  text-align: center;
+  font-size: 28rpx;
+  color: #6b7280;
+}
+
+.mask {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(17, 24, 39, 0.45);
+  display: flex;
+  align-items: flex-end;
+}
+
+.sheet {
+  width: 100%;
+  background: #fff;
+  border-radius: 24rpx 24rpx 0 0;
+  padding: 32rpx 32rpx 48rpx;
+  box-sizing: border-box;
+}
+
+.sheet-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #1f2937;
+  text-align: center;
+  margin-bottom: 24rpx;
+}
+
+.field-label {
+  margin-top: 16rpx;
+  font-size: 26rpx;
+  color: #6b7280;
+}
+
+.field {
+  width: 100%;
+  height: 84rpx;
+  margin-top: 12rpx;
+  padding: 0 20rpx;
+  box-sizing: border-box;
+  border: 2rpx solid #e5e7eb;
+  border-radius: 12rpx;
+  font-size: 28rpx;
+  color: #1f2937;
+}
+
+.tag-editor {
+  display: flex;
+  align-items: center;
+}
+
+.tag-input {
+  flex: 1;
+}
+
+.field-error {
+  margin-top: 16rpx;
+  font-size: 24rpx;
+  color: #dc2626;
+}
+
+.sheet .btn {
+  margin-top: 20rpx;
+}

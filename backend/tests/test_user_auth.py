@@ -333,7 +333,11 @@ def test_registration_login_and_partial_edit(client):
     assert client.put(path, headers=headers, json={"nickname": "新昵称"}).status_code == 200
     profile = client.get(path, headers=headers).json()["data"]
     assert profile["id"] == session["user"]["id"]
-    assert (profile["nickname"], profile["phone"]) == ("新昵称", created.json()["data"]["phone"])
+    # #128 本人资料接口只返回脱敏号码，完整 phone 不再出现在 /api/user/info。
+    assert profile["nickname"] == "新昵称"
+    assert "phone" not in profile
+    phone = created.json()["data"]["phone"]
+    assert profile["phone_masked"] == phone[:3] + "****" + phone[-4:]
     assert profile["student_id"] == created.json()["data"]["student_id"]
     assert profile["interest_tags"] == ["阅读", "运动"]
     assert not {"password", "password_hash", "openid", "is_active"} & profile.keys()
@@ -377,7 +381,11 @@ def test_self_service_cannot_write_another_profile(client):
     valid = login_user(client, "owner01").json()["data"]["access_token"]
     reread = client.get(path, headers={"Authorization": "Bearer " + valid})
     assert reread.status_code == 200
-    assert reread.json()["data"] == owner
+    # 契约收紧只影响完整手机号：预期资料去掉 phone 后应与响应完全一致，
+    # 昵称、头像、兴趣标签等可编辑字段一律不能被他人改写。
+    data = reread.json()["data"]
+    assert data == {key: value for key, value in owner.items() if key != "phone"}
+    assert "phone" not in data
 
 
 def test_profile_update_keeps_avatar_untouched(client):

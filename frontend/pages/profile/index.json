@@ -1,3 +1,7 @@
 {
-  "navigationBarTitleText": "个人主页"
+  "navigationBarTitleText": "个人中心",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "avatar-picker": "/components/avatar-picker/index"
+  }
 }
