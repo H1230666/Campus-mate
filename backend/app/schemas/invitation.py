@@ -21,15 +21,16 @@ class InvitationType(str, Enum):
 
 
 class InvitationStatus(str, Enum):
-    """邀约状态：招募中 / 已满 / 已结束。
+    """邀约状态：招募中 / 已满 / 已结束 / 已取消。
 
-    ``finished`` 为终态：活动时间已到、已过期或发布者手动结束，
-    不允许再加入，也不允许再流转回招募状态（issue #69 / #90）。
+    ``finished`` 和 ``canceled`` 为终态，不允许再报名或恢复招募。
+    状态接口可识别已有的已取消记录，当前不提供取消操作。
     """
 
     RECRUITING = "recruiting"
     FULL = "full"
     FINISHED = "finished"
+    CANCELED = "canceled"
 
 
 class InvitationOut(BaseModel):

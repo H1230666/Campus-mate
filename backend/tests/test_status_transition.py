@@ -13,7 +13,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.exceptions import ErrorCode
+from app.db.session import SessionLocal
 from app.main import app
+from app.models.invitation import Invitation
 from app.repositories import invitation_repo
 from app.schemas.invitation import InvitationStatus
 
@@ -140,6 +142,36 @@ def test_finished_invitation_is_terminal():
     stored = invitation_repo.get_invitation(invitation_id)
     assert stored is not None
     assert stored.status == InvitationStatus.FINISHED
+
+
+def test_canceled_invitation_is_readable_and_cannot_be_reopened_or_expired():
+    invitation_id = _publish(max_count=4)
+    active_start = invitation_repo.get_invitation(invitation_id).start_time
+    with SessionLocal() as db:
+        db.get(Invitation, invitation_id).status = InvitationStatus.CANCELED.value
+        db.commit()
+
+    for status in ("recruiting", "full", "finished", "canceled"):
+        response = _patch_status(invitation_id, status)
+        assert response.status_code == 409
+        assert response.json()["code"] == ErrorCode.ILLEGAL_TRANSITION.value
+        assert response.json()["data"] == {"from": "canceled", "to": status}
+
+    invitation_repo.expire_due_invitations(now=active_start + timedelta(hours=1))
+    stored = invitation_repo.get_invitation(invitation_id)
+    assert stored.status == InvitationStatus.CANCELED
+    assert stored.current_count == 1
+    detail = client.get(f"/api/invitations/{invitation_id}").json()
+    assert detail["display_status"] == "canceled"
+    assert all(item["id"] != invitation_id for item in client.get("/api/invitations").json()["list"])
+
+
+def test_status_endpoint_does_not_create_canceled_records():
+    invitation_id = _publish(max_count=4)
+    response = _patch_status(invitation_id, "canceled")
+    assert response.status_code == 409
+    assert response.json()["code"] == ErrorCode.ILLEGAL_TRANSITION.value
+    assert invitation_repo.get_invitation(invitation_id).status == InvitationStatus.RECRUITING
 
 
 def test_invalid_target_status_is_rejected_by_schema():

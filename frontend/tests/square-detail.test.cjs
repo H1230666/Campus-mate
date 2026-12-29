@@ -31,6 +31,24 @@ test('only eligible members see the leave action', async () => {
   }
 })
 
+test('detail distinguishes the organizer from signed-up members', async () => {
+  const cases = [
+    { isPublisher: true, joined: true, canJoin: false, canLeave: false, hint: '你是本邀约的发起人' },
+    { isPublisher: false, joined: true, canJoin: false, canLeave: true, hint: '你已在该邀约中' },
+    { isPublisher: false, joined: false, canJoin: true, canLeave: false, hint: '' }
+  ]
+  for (const { isPublisher, joined, canJoin, canLeave, hint } of cases) {
+    const { view, requests } = page('../pages/invitation/index.js')
+    view.onLoad({ id: '1' })
+    requests[0].resolve(item(1, { is_publisher: isPublisher, joined,
+      can_join: canJoin, can_leave: canLeave }))
+    await tick()
+    assert.equal(view.data.detail.membershipHint, hint)
+    assert.equal(view.data.canJoin, canJoin)
+    assert.equal(view.data.canLeave, canLeave)
+  }
+})
+
 test('a detail link without a page underneath can return to the square', () => {
   const { view, navigation, wx } = page('../pages/invitation/index.js')
   wx.navigateBack = opts => opts.fail()

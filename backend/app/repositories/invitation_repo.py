@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import BusinessException, ErrorCode
+from app.core.time_utils import as_utc, has_started
 from app.db.seed import seed_demo_data
 from app.db.session import SessionLocal, engine
 from app.models.invitation import (
@@ -88,7 +89,7 @@ def _utc(value: datetime | None) -> datetime | None:
     """数据库取出的 naive datetime 统一按 UTC 解释。"""
     if value is None:
         return None
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
+    return as_utc(value)
 
 
 def _naive_utc(value: datetime | None) -> datetime | None:
@@ -99,9 +100,7 @@ def _naive_utc(value: datetime | None) -> datetime | None:
     """
     if value is None:
         return None
-    if value.tzinfo is None:
-        return value
-    return value.astimezone(UTC).replace(tzinfo=None)
+    return as_utc(value).replace(tzinfo=None)
 
 
 def _to_out(row: Invitation) -> InvitationOut:
@@ -286,11 +285,11 @@ def join_invitation(
         if row.publisher_id == user_id:
             return _to_out(row), ErrorCode.ALREADY_JOINED
 
-        if row.status == "canceled":
-            return None, ErrorCode.ILLEGAL_TRANSITION
+        if row.status == InvitationStatus.CANCELED.value:
+            return _to_out(row), ErrorCode.ILLEGAL_TRANSITION
 
         # 活动时间已到：即使定时任务还没扫到，也在报名时报“已结束”（issue #90）
-        if _naive_utc(row.start_time) <= utcnow():
+        if has_started(row.start_time, utcnow()):
             row.status = InvitationStatus.FINISHED.value
             row.updated_at = utcnow()
             db.flush()
@@ -327,11 +326,10 @@ def join_invitation(
         )
         if placed.rowcount != 1:
             db.refresh(row)
-            error = (
-                ErrorCode.INVITATION_FINISHED
-                if InvitationStatus(row.status) == InvitationStatus.FINISHED
-                else ErrorCode.INVITATION_FULL
-            )
+            error = {
+                InvitationStatus.FINISHED.value: ErrorCode.INVITATION_FINISHED,
+                InvitationStatus.CANCELED.value: ErrorCode.ILLEGAL_TRANSITION,
+            }.get(row.status, ErrorCode.INVITATION_FULL)
             return _to_out(row), error
 
         db.add(
@@ -376,9 +374,9 @@ def leave_invitation(
         if row.publisher_id == user_id:
             return _to_out(row), ErrorCode.NOT_PUBLISHER
 
-        if row.status == "canceled":
-            return None, ErrorCode.ILLEGAL_TRANSITION
-        if row.status == InvitationStatus.FINISHED.value or _naive_utc(row.start_time) <= utcnow():
+        if row.status == InvitationStatus.CANCELED.value:
+            return _to_out(row), ErrorCode.ILLEGAL_TRANSITION
+        if row.status == InvitationStatus.FINISHED.value or has_started(row.start_time, utcnow()):
             return _to_out(row), ErrorCode.INVITATION_FINISHED
 
         participant = db.scalar(

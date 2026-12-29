@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import and_, func, or_, select
 
+from app.core.time_utils import as_utc
 from app.db.base import Base
 from app.db.session import SessionLocal
 from app.models.invitation import Invitation
@@ -11,21 +12,18 @@ from app.schemas.invitation import InvitationOut, InvitationStatus, InvitationTy
 
 
 def as_out(row: Invitation) -> InvitationOut:
-    def utc(value: datetime) -> datetime:
-        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
-
     return InvitationOut(
         id=row.id,
         title=row.title,
         type=row.type,
         location=row.location,
-        start_time=utc(row.start_time),
+        start_time=as_utc(row.start_time),
         current_count=row.current_count,
         max_count=row.max_count,
         status=row.status,
         publisher_id=row.publisher_id,
         description=row.description,
-        created_at=utc(row.created_at),
+        created_at=as_utc(row.created_at),
     )
 
 
@@ -91,14 +89,11 @@ def query_page(
 
 
 def get_detail(invitation_id: int) -> dict | None:
-    """详情允许未来状态机写入的finished/canceled，不反向修改持久化状态。"""
+    """读取邀约详情和报名成员。"""
     with SessionLocal() as db:
         row = db.get(Invitation, invitation_id)
         if row is None:
             return None
-
-        def utc(value: datetime) -> datetime:
-            return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
         # #103 注册参与者表后，在同一会话读取报名记录；旧版只有总人数，不能推断成员。
         members = Base.metadata.tables.get("invitation_participant")
@@ -110,7 +105,7 @@ def get_detail(invitation_id: int) -> dict | None:
                 .order_by(members.c.created_at, members.c.id)
             )
             participants = [
-                {"user_id": user_id, "joined_at": utc(created_at)}
+                {"user_id": user_id, "joined_at": as_utc(created_at)}
                 for user_id, created_at in db.execute(query)
             ]
 
@@ -120,11 +115,11 @@ def get_detail(invitation_id: int) -> dict | None:
             "title": row.title,
             "type": row.type,
             "location": row.location,
-            "start_time": utc(row.start_time),
+            "start_time": as_utc(row.start_time),
             "current_count": row.current_count,
             "max_count": row.max_count,
             "status": row.status,
             "publisher_id": row.publisher_id,
             "description": row.description,
-            "created_at": utc(row.created_at),
+            "created_at": as_utc(row.created_at),
         }

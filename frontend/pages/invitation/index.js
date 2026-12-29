@@ -80,7 +80,10 @@ Page({
             typeLabel: TYPE_LABELS[detail.type] || detail.type,
             statusLabel: STATUS_LABELS[detail.status] || detail.status,
             stateClass: `status-${detail.status}`,
-            startTimeText: formatDateTime(detail.start_time)
+            startTimeText: formatDateTime(detail.start_time),
+            membershipHint: detail.is_publisher === true
+              ? '你是本邀约的发起人'
+              : (joined ? '你已在该邀约中' : '')
           },
           participants,
           joined,
