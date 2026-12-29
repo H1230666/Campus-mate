@@ -50,3 +50,4 @@ class InvitationDetail(BaseModel):
     participants: list[SquareParticipant] = Field(default_factory=list)
     participant_count: int = Field(default=0, ge=0)
     joined: bool = False
+    can_leave: bool = False

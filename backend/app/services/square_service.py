@@ -126,10 +126,11 @@ def get_invitation(invitation_id: int, viewer_id: int | None = None) -> Invitati
     state = _state(
         item["status"], item["start_time"], item["current_count"], item["max_count"], datetime.now(UTC)
     )
-    joined = viewer_id is not None and (
-        viewer_id == item["publisher_id"]
-        or any(member["user_id"] == viewer_id for member in item["participants"])
+    is_publisher = viewer_id is not None and viewer_id == item["publisher_id"]
+    is_participant = viewer_id is not None and any(
+        member["user_id"] == viewer_id for member in item["participants"]
     )
+    joined = is_publisher or is_participant
     state["can_join"] = state["can_join"] and not joined
     stored = item.pop("status")
     messages = {
@@ -145,5 +146,8 @@ def get_invitation(invitation_id: int, viewer_id: int | None = None) -> Invitati
         stored_status=stored,
         participant_count=len(item["participants"]),
         joined=joined,
+        can_leave=(
+            is_participant and not is_publisher and state["display_status"] in {"recruiting", "full"}
+        ),
         state_message=messages[state["display_status"]],
     )

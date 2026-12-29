@@ -6,6 +6,7 @@ test('detail rejects malformed ids without making an HTTP request', () => {
   for (const id of ['0', '-1', 'NaN', '1.5', '2147483648', '1&x=2', '']) {
     const { view, requests } = page('../pages/invitation/index.js')
     view.onLoad({ id }); assert.equal(view.data.notFound, true); assert.equal(requests.length, 0)
+    assert.match(view.data.errorMessage, /重新选择/)
   }
 })
 
@@ -16,6 +17,25 @@ test('finished detail has a clear label and is not joinable', async () => {
   await tick()
   assert.equal(view.data.detail.statusLabel, '已结束')
   assert.equal(view.data.detail.can_join, false)
+})
+
+test('only eligible members see the leave action', async () => {
+  for (const [status, canLeave] of [['recruiting', false], ['full', true], ['canceled', false]]) {
+    const { view, requests } = page('../pages/invitation/index.js')
+    view.onLoad({ id: '1' })
+    requests[0].resolve(item(1, { status, display_status: status, joined: true,
+      can_join: false, can_leave: canLeave }))
+    await tick()
+    assert.equal(view.data.canJoin, false)
+    assert.equal(view.data.canLeave, canLeave)
+  }
+})
+
+test('a detail link without a page underneath can return to the square', () => {
+  const { view, navigation, wx } = page('../pages/invitation/index.js')
+  wx.navigateBack = opts => opts.fail()
+  view.onBack()
+  assert.deepEqual(navigation, ['/pages/square/index'])
 })
 
 test('missing detail is a friendly missing state, not a generic crash', async () => {

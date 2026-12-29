@@ -9,6 +9,7 @@ _JOIN_MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.INVITATION_NOT_FOUND: "邀约不存在或已被删除",
     ErrorCode.INVITATION_FULL: "名额已满，无法加入",
     ErrorCode.ALREADY_JOINED: "你已经加入过该邀约",
+    ErrorCode.ILLEGAL_TRANSITION: "邀约已取消，无法加入",
     ErrorCode.INVITATION_FINISHED: "邀约已结束，无法加入",
 }
 
@@ -16,6 +17,7 @@ _LEAVE_MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.INVITATION_NOT_FOUND: "邀约不存在或已被删除",
     ErrorCode.NOT_PUBLISHER: "发布者不能退出自己发布的邀约",
     ErrorCode.NOT_JOINED: "你还没有加入该邀约，无需退出",
+    ErrorCode.ILLEGAL_TRANSITION: "邀约已取消，无法退出",
     ErrorCode.INVITATION_FINISHED: "邀约已结束，无法退出",
 }
 

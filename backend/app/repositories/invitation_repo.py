@@ -286,6 +286,9 @@ def join_invitation(
         if row.publisher_id == user_id:
             return _to_out(row), ErrorCode.ALREADY_JOINED
 
+        if row.status == "canceled":
+            return None, ErrorCode.ILLEGAL_TRANSITION
+
         # 活动时间已到：即使定时任务还没扫到，也在报名时报“已结束”（issue #90）
         if _naive_utc(row.start_time) <= utcnow():
             row.status = InvitationStatus.FINISHED.value
@@ -373,7 +376,9 @@ def leave_invitation(
         if row.publisher_id == user_id:
             return _to_out(row), ErrorCode.NOT_PUBLISHER
 
-        if InvitationStatus(row.status) == InvitationStatus.FINISHED:
+        if row.status == "canceled":
+            return None, ErrorCode.ILLEGAL_TRANSITION
+        if row.status == InvitationStatus.FINISHED.value or _naive_utc(row.start_time) <= utcnow():
             return _to_out(row), ErrorCode.INVITATION_FINISHED
 
         participant = db.scalar(
