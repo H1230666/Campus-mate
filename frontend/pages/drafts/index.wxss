@@ -1,5 +1,5 @@
 .page {
-  padding: 24rpx 24rpx 160rpx;
+  padding: 24rpx 24rpx calc(250rpx + env(safe-area-inset-bottom));
 }
 
 .state {
@@ -88,7 +88,7 @@
 .fab {
   position: fixed;
   right: 32rpx;
-  bottom: calc(48rpx + env(safe-area-inset-bottom));
+  bottom: calc(140rpx + env(safe-area-inset-bottom));
   padding: 20rpx 36rpx;
   border-radius: 48rpx;
   background-color: #2b6de8;

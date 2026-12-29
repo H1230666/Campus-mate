@@ -119,7 +119,6 @@
   </view>
 
   <view class="footer">
-    <view class="draft-entry" bindtap="goDrafts">草稿箱 ›</view>
     <view class="draft-tip" wx:if="{{draftTip}}">{{draftTip}}</view>
     <view class="footer-actions">
       <button
@@ -137,3 +136,4 @@
     </view>
   </view>
 </view>
+<bottom-nav current="publish" wx:if="{{!submitting && !savingDraft}}"/>

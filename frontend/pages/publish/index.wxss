@@ -1,5 +1,5 @@
 .page {
-  padding: 24rpx 24rpx 220rpx;
+  padding: 24rpx 24rpx calc(350rpx + env(safe-area-inset-bottom));
 }
 
 .card {
@@ -20,7 +20,7 @@
 }
 
 .field:last-child {
-  margin-bottom: 0;
+  margin-bottom: calc(108rpx + env(safe-area-inset-bottom));
 }
 
 .field-label {
@@ -117,8 +117,8 @@
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
-  padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom));
+  bottom: calc(108rpx + env(safe-area-inset-bottom));
+  padding: 16rpx 24rpx;
   background-color: #fff;
   box-shadow: 0 -4rpx 16rpx rgba(0, 0, 0, 0.04);
 }
@@ -182,11 +182,4 @@
   background-color: #eef4ff;
   color: #2b6de8;
   font-size: 24rpx;
-}
-
-.draft-entry {
-  text-align: right;
-  color: #2b6de8;
-  font-size: 24rpx;
-  margin-bottom: 10rpx;
 }

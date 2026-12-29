@@ -29,5 +29,5 @@
     <view wx:elif="{{error}}" class="inline-state"><text>{{errorMessage}}</text><button size="mini" bindtap="onRetry">重试本页</button></view>
     <view wx:elif="{{!hasMore && invitations.length > 0}}" class="inline-state">已显示全部邀约</view>
   </block>
-  <view class="publish-fab" bindtap="goPublish">＋ 发布搭子</view>
 </view>
+<bottom-nav current="square"/>

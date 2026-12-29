@@ -31,3 +31,4 @@
 
   <view class="fab" bindtap="onCreate">＋ 新草稿</view>
 </view>
+<bottom-nav current="drafts"/>

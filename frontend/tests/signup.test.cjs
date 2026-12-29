@@ -59,6 +59,24 @@ function createHarness(api) {
   return { page, calls }
 }
 
+test('逐位输入学号和手机号时保留焦点，旧输入框失焦不打断新焦点', () => {
+  const { page } = createHarness({})
+  page.focusFirstError({ studentId: '请输入学号' })
+  for (const digit of '00123456') {
+    page.onStudentIdInput({ detail: { value: page.data.studentId + digit } })
+    assert.equal(page.data.focusField, 'studentId')
+  }
+  assert.equal(page.data.studentId, '00123456')
+  page.focusFirstError({ phone: '请输入手机号' })
+  page.onFieldBlur({ currentTarget: { id: 'studentId' } })
+  for (const digit of '13800000000') {
+    page.onPhoneInput({ detail: { value: page.data.phone + digit } })
+    assert.equal(page.data.focusField, 'phone')
+  }
+  page.onFieldBlur({ currentTarget: { id: 'phone' } })
+  assert.equal(page.data.focusField, '')
+})
+
 function fillValid(page) {
   Object.assign(page.data, {
     studentId: '202426204048',

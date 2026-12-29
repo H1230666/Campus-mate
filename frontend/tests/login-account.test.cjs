@@ -13,6 +13,9 @@ function createHarness(responses) {
     }
   }
   const wx = {
+    showModal(options) {
+      state.modal = options.content
+    },
     showToast(options) {
       state.toast = options.title
     },
@@ -26,6 +29,8 @@ function createHarness(responses) {
   }
   let pageConfig
   const sandbox = {
+    clearInterval,
+    setInterval,
     Page(config) {
       pageConfig = config
     },
@@ -60,6 +65,52 @@ function createHarness(responses) {
   }
   return { page, calls, state }
 }
+
+for (const mode of ['login', 'reset']) {
+  test('手机号验证流程 ' + mode, () => {
+    const { page, calls, state } = createHarness([
+      { statusCode: 200, data: { code: 200, data: { demo_code: '012345' } } },
+      { statusCode: 200, data: { code: 200, data: { access_token: 'test-token' } } }
+    ])
+    try {
+      page.switchMode({ currentTarget: { dataset: { mode } } })
+      page.onPhoneInput({ detail: { value: '13800001111' } })
+      page.sendCode()
+      page.sendCode()
+      assert.equal(calls.length, 1)
+      assert.equal(calls[0].data.purpose, mode)
+      assert.match(state.modal, /012345/)
+      page.onCodeInput({ detail: { value: '012345' } })
+      if (mode === 'login') {
+        page.toggleAgree()
+        page.submitCode()
+        assert.match(calls[1].url, /code-login$/)
+        assert.equal(state.resumed, 'test-token')
+      } else {
+        page.onPwdInput({ detail: { value: 'changed123' } })
+        page.onConfirmInput({ detail: { value: 'changed123' } })
+        page.submitCode()
+        assert.match(calls[1].url, /reset-password$/)
+        assert.equal(page.data.mode, 'password')
+        assert.equal(page.data.pwd, '')
+        assert.equal(state.resumed, null)
+      }
+    } finally {
+      page.onUnload()
+    }
+  })
+}
+
+test('阅读两份协议不改变勾选状态', () => {
+  const { page, state } = createHarness([])
+  page.showTerms()
+  assert.match(state.modal, /校园邀约/)
+  assert.equal(page.data.isAgree, false)
+  page.toggleAgree()
+  page.showPrivacy()
+  assert.match(state.modal, /手机号/)
+  assert.equal(page.data.isAgree, true)
+})
 
 function fillLogin(page) {
   page.data.account = '202426204048'

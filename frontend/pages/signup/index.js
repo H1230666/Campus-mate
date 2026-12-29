@@ -55,8 +55,13 @@ Page({
     const patch = {}
     patch[field] = value
     patch[`errors.${field}`] = ''
-    patch.focusField = ''
     this.setData(patch)
+  },
+
+  onFieldBlur(event) {
+    if (this.data.focusField === event.currentTarget.id) {
+      this.setData({ focusField: '' })
+    }
   },
 
   togglePassword() {

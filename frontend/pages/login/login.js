@@ -8,11 +8,81 @@ function toast(title) {
 
 Page({
   data: {
+    mode: 'password',
+    phone: '',
+    code: '',
+    confirmPwd: '',
+    cooldown: 0,
     account: "",
     pwd: "",
     isAgree: false,
     loading: false,
     loginAsLegacy: false
+  },
+
+  switchMode(e) {
+    if (this.data.loading) return
+    const mode = e.currentTarget.dataset.mode
+    const phone = /^1[3-9]\d{9}$/.test(this.data.account) ? this.data.account : this.data.phone
+    clearInterval(this.timer)
+    this.setData({ mode, phone, code: '', pwd: '', confirmPwd: '', cooldown: 0 })
+  },
+
+  onUnload() {
+    clearInterval(this.timer)
+    this.closed = true
+  },
+
+  onPhoneInput(e) {
+    this.setData({ phone: e.detail.value, code: '' })
+  },
+
+  onCodeInput(e) {
+    this.setData({ code: e.detail.value })
+  },
+
+  onConfirmInput(e) {
+    this.setData({ confirmPwd: e.detail.value })
+  },
+
+  sendCode() {
+    if (this.data.loading || this.data.cooldown) return
+    const { phone, mode } = this.data
+    if (!/^1[3-9]\d{9}$/.test(phone)) return toast('请输入正确的手机号')
+    this.post('/api/user/phone-code', { phone, purpose: mode })
+  },
+
+  codeSent(data) {
+    this.setData({ cooldown: 60 })
+    this.timer = setInterval(() => {
+      this.setData({ cooldown: this.data.cooldown - 1 })
+      if (!this.data.cooldown) clearInterval(this.timer)
+    }, 1000)
+    if (data.demo_code) {
+      wx.showModal({
+        title: '本机演示验证码',
+        content: data.demo_code + '（5 分钟内有效，仅用于本次操作）',
+        showCancel: false
+      })
+    } else {
+      toast('如已绑定该手机号，请查收短信')
+    }
+  },
+
+  submitCode() {
+    if (this.data.loading) return
+    const { mode, phone, code, pwd, confirmPwd, isAgree } = this.data
+    if (!/^1[3-9]\d{9}$/.test(phone)) return toast('请输入正确的手机号')
+    if (!/^\d{6}$/.test(code)) return toast('请输入6位验证码')
+    if (mode === 'login') {
+      if (!isAgree) return toast('请先勾选用户协议')
+      return this.post('/api/user/code-login', { phone, code })
+    }
+    if (pwd.trim() !== pwd || pwd.length < 6 || pwd.length > 32) {
+      return toast('新密码需6至32位，首尾不能有空格')
+    }
+    if (pwd !== confirmPwd) return toast('两次密码不一致')
+    this.post('/api/user/reset-password', { phone, code, password: pwd })
   },
 
   onAccountInput(e) {
@@ -21,6 +91,24 @@ Page({
 
   onPwdInput(e) {
     this.setData({ pwd: e.detail.value })
+  },
+
+  showTerms() {
+    wx.showModal({
+      title: '用户协议（课程演示版）',
+      content: '校园搭子供同学发布、浏览和参与校园邀约。演示时请使用测试账号和虚构资料。\n\n请妥善保管密码和验证码，尊重他人，不冒用身份、不发布骚扰信息或他人隐私。\n\n发布前请核对时间、地点和人数。计划有变时，请及时取消或退出邀约。',
+      showCancel: false,
+      confirmText: '关闭'
+    })
+  },
+
+  showPrivacy() {
+    wx.showModal({
+      title: '隐私政策（课程演示版）',
+      content: '学号和手机号用于绑定账号、登录和找回密码。服务端保存密码哈希，个人中心展示脱敏手机号。\n\n你可以选填兴趣标签、选择并上传头像。邀约广场会展示发布的活动信息，请勿填写私人联系方式。\n\n本机会缓存登录凭证、资料和头像。退出登录会清理这些缓存，服务端仍保留账号和活动记录。需要清理演示数据时，请联系项目组。',
+      showCancel: false,
+      confirmText: '关闭'
+    })
   },
 
   toggleAgree() {
@@ -97,10 +185,22 @@ Page({
       data,
 
       success: res => {
+        if (this.closed) return
         const body = res.data || {}
 
         if (res.statusCode === 200 && body.code === 200) {
+          if (path === '/api/user/phone-code') return this.codeSent(body.data || {})
+          if (path === '/api/user/reset-password') {
+            clearInterval(this.timer)
+            this.setData({
+              mode: 'password', account: data.phone, loginAsLegacy: false,
+              pwd: '', confirmPwd: '', code: '', cooldown: 0
+            })
+            return toast('重置成功，请用新密码登录')
+          }
           this.onLoginSuccess(body.data || {})
+        } else if (path !== '/api/user/login' && path !== '/api/user/wx-login') {
+          toast(body.msg || '操作失败，请稍后重试')
         } else if (
           !retriedLegacy &&
           path === "/api/user/login" &&
