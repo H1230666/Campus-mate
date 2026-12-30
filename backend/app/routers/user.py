@@ -15,11 +15,11 @@ from sqlalchemy.orm import Session
 
 from app.core import avatar as avatar_cfg
 from app.core.avatar import max_bytes
-from app.core.security import get_current_user_id
+from app.core.security import create_access_token, get_current_user_id
 from app.db.session import get_db
 from app.schemas.user_auth_schema import LoginRequest, WxLoginRequest
 from app.schemas.user_schema import ProfileUpdateRequest, UserCreate, UserResponse
-from app.services import avatar_service, user_service
+from app.services import avatar_service, phone_auth, user_service
 
 router = APIRouter(prefix="/api/user", tags=["用户认证模块"])
 
@@ -88,6 +88,28 @@ def login(
             "user": _user_payload(result["user"], request),
         },
     }
+
+
+@router.post("/phone-code", summary="获取登录或重置密码验证码")
+def send_code(payload: phone_auth.SendCode, request: Request, db: Session = Depends(get_db)):
+    data = phone_auth.send(db, payload, request)
+    return {"code": 200, "msg": "如已绑定该手机号，请查收验证码", "data": data}
+
+
+@router.post("/code-login", summary="验证码登录")
+def code_login(payload: phone_auth.VerifyCode, request: Request, db: Session = Depends(get_db)):
+    user = phone_auth.consume(db, payload, "login")
+    return {"code": 200, "msg": "登录成功", "data": {
+        "access_token": create_access_token(str(user.id), token_type="user_id"),
+        "token_type": "bearer",
+        "user": _user_payload(user, request, masked=True),
+    }}
+
+
+@router.post("/reset-password", summary="验证绑定手机号并重置密码")
+def reset_password(payload: phone_auth.ResetPassword, db: Session = Depends(get_db)):
+    phone_auth.consume(db, payload, "reset")
+    return {"code": 200, "msg": "密码已重置，请重新登录", "data": {}}
 
 
 @router.post("/wx-login", summary="微信小程序授权登录")

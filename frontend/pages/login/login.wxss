@@ -118,7 +118,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 0 auto 60rpx;
+  margin: 0 auto 24rpx;
 }
 .wechat-icon {
   font-size: 44rpx;
@@ -132,17 +132,15 @@
   font-size: 24rpx;
   color: #555;
 }
+.agree-label {
+  display: flex;
+  align-items: center;
+  padding: 16rpx 0;
+}
+.agree-box .link {
+  padding: 20rpx 0;
+  color: #5836b2;
+}
 .link {
   color: #7b68ee;
-}
-
-.wave-bottom {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  height: 140rpx;
-  background: linear-gradient(180deg, transparent, #dcd4fa);
-  border-radius: 100% 100% 0 0;
-  z-index: 0;
 }

@@ -1,0 +1,9 @@
+<view class="bar">
+  <view wx:for="{{tabs}}" wx:key="key" class="tab {{current === item.key ? 'active' : ''}}"
+    data-key="{{item.key}}" bindtap="changeTab" hover-class="pressed" aria-role="button" aria-label="{{item.label}}">
+    <view class="icon {{item.key}}">
+      <view wx:if="{{item.key === 'square'}}" class="tile"></view>
+    </view>
+    <text>{{item.label}}</text>
+  </view>
+</view>

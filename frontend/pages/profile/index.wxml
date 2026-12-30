@@ -65,3 +65,4 @@
     <button class="btn" disabled="{{saving}}" bindtap="cancelEdit">取消</button>
   </view>
 </view>
+<bottom-nav current="profile" wx:if="{{!editing}}"/>

@@ -262,3 +262,39 @@ def test_concurrent_registration_keeps_one_binding(tmp_path, monkeypatch, duplic
         assert sorted(pool.map(attempt, [first, second])) == ["conflict", "created"]
     assert count_users(factory) == 1
     engine.dispose()
+
+
+def test_phone_code_login_and_reset(setup, monkeypatch):
+    from app.services import phone_auth
+
+    client, factory = setup
+    phone_auth.PhoneCode.__table__.create(factory.kw["bind"])
+    assert register(client).status_code == 200
+    phone = payload()["phone"]
+    sent = {}
+
+    def gateway(url, *, json, **kwargs):
+        sent[json["purpose"]] = json["code"]
+        return phone_auth.httpx.Response(200, request=phone_auth.httpx.Request("POST", url))
+
+    monkeypatch.setenv("SMS_GATEWAY_URL", "https://gateway.invalid/send")
+    monkeypatch.setenv("SMS_GATEWAY_TOKEN", "test")
+    monkeypatch.setattr(phone_auth.httpx, "post", gateway)
+    for purpose in ("login", "reset"):
+        request = {"phone": phone, "purpose": purpose}
+        reply = client.post("/api/user/phone-code", json=request)
+        assert reply.json()["data"] == {}
+        assert client.post("/api/user/phone-code", json=request).status_code == 429
+        if purpose == "login":
+            auth = {"phone": phone, "code": sent["login"]}
+            reset = dict(auth, password="new-pass-123")
+            assert client.post("/api/user/reset-password", json=reset).status_code == 400
+            token = client.post("/api/user/code-login", json=auth).json()["data"]["access_token"]
+            assert verify_access_token(token, "user_id")
+            assert client.post("/api/user/code-login", json=auth).status_code == 400
+
+    reset["code"] = sent["reset"]
+    assert client.post("/api/user/reset-password", json=reset).status_code == 200
+    assert client.post("/api/user/reset-password", json=reset).status_code == 400
+    assert login(client, phone).status_code != 200
+    assert login(client, phone, reset["password"]).status_code == 200

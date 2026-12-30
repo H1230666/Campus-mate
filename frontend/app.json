@@ -10,6 +10,9 @@
     "pages/register/index",
     "pages/error/error"
   ],
+  "usingComponents": {
+    "bottom-nav": "/components/bottom-nav/index"
+  },
   "window": {
     "backgroundTextStyle": "light",
     "navigationBarBackgroundColor": "#ffffff",
