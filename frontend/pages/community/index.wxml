@@ -1,0 +1,32 @@
+<view class="wrap">
+  <view wx:if="{{loading}}">加载中…</view>
+  <view wx:elif="{{error}}" bindtap="load">{{error}} · 点击重试</view>
+  <block wx:elif="{{id}}">
+    <view class="title">{{title}}</view>
+    <view class="hint">仅发起人和已报名成员可见 · 下拉刷新</view>
+    <view class="panel" wx:if="{{status !== 'canceled'}}">
+      <view wx:if="{{canReview}}" class="switch" bindtap="toggle">{{rating ? '返回留言' : '写活动评价 ›'}}</view>
+      <view wx:if="{{rating}}" class="stars"><text wx:for="{{options}}" wx:key="*this" data-value="{{item}}" bindtap="rate">{{item <= stars ? '★' : '☆'}}</text></view>
+      <textarea value="{{text}}" maxlength="300" placeholder="{{rating?'分享活动感受':'留言确认集合地点或时间'}}" bindinput="edit"/>
+      <button loading="{{saving}}" disabled="{{saving}}" bindtap="submit">{{rating?'提交评价':'发送留言'}}</button>
+    </view>
+    <view class="panel" wx:for="{{items}}" wx:key="id">
+      <view class="line"><text>{{item.name}}{{item.mine?'（我）':''}}</text><text class="date">{{item.date}}</text></view>
+      <view wx:if="{{item.stars}}" class="score">{{item.score}} · 活动评价</view>
+      <view class="content">{{item.text}}</view>
+    </view>
+    <view class="hint" wx:if="{{!items.length}}">暂无留言或评价</view>
+  </block>
+  <block wx:else>
+    <view wx:if="{{recommend}}" class="hint">{{tags?'匹配兴趣标签：'+tags:'请先到「我的」添加兴趣标签'}}</view>
+    <view wx:else class="tabs"><text wx:for="{{tabs}}" wx:key="*this" data-index="{{index}}" bindtap="select" class="{{tab === index?'active':''}}">{{item}}</text></view>
+    <navigator class="panel" wx:for="{{items}}" wx:key="id" url="/pages/invitation/index?id={{item.id}}">
+      <view class="line"><text class="title">{{item.title}}</text><text class="badge">{{item.label}}</text></view>
+      <view class="content">{{item.type}} · {{item.location}} · {{item.count}}/{{item.limit}}人</view>
+      <view class="date">{{item.date}}</view>
+      <view wx:if="{{recommend}}" class="switch">匹配：{{item.match}}</view>
+      <view wx:elif="{{tab === 3}}" class="content">{{item.review.stars}} 星 · {{item.review.text}}</view>
+    </navigator>
+    <view wx:if="{{!items.length}}" class="hint">{{recommend?'暂无匹配的可报名活动':'暂无记录'}}</view>
+  </block>
+</view>

@@ -20,3 +20,4 @@ page {
 .state button {
   margin-top: 24rpx;
 }
+.community-link{display:block;background:#fceaf2;color:#ab2657;padding:22rpx 18rpx;border-radius:18rpx;text-align:center;font-size:27rpx;font-weight:600;margin:8rpx 0 22rpx;}

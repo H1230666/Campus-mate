@@ -32,6 +32,7 @@
   </view>
 
   <view class="actions" wx:if="{{!loading && !error}}">
+    <navigator class="community-link" url="/pages/community/index">我的活动 · 发布、参加与历史记录  ›</navigator>
     <button class="btn primary" bindtap="goEdit">编辑资料</button>
     <button class="btn" bindtap="logout">退出登录</button>
   </view>
