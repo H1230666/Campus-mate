@@ -25,6 +25,7 @@
       </view>
     </view>
 
+    <navigator wx:if="{{detail.is_publisher || joined}}" class="community-link" url="/pages/community/index?id={{detail.id}}">活动交流与评价  ›</navigator>
     <view class="actions">
       <button wx:if="{{canJoin}}" class="primary" loading="{{actionLoading}}" disabled="{{actionLoading}}" bindtap="onJoin">加入邀约</button>
       <button wx:if="{{canLeave}}" class="danger" loading="{{actionLoading}}" disabled="{{actionLoading}}" bindtap="onLeave">退出邀约</button>

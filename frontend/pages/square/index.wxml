@@ -1,5 +1,6 @@
 <view class="container square-page">
   <view class="page-heading">找个搭子，一起出发</view>
+  <navigator class="community-link" url="/pages/community/index?mode=recommend">兴趣推荐 · 根据我的标签找搭子  ›</navigator>
   <view class="filter-panel">
     <scroll-view class="filter-bar" scroll-x enhanced show-scrollbar="{{false}}">
       <view wx:for="{{types}}" wx:key="key" class="filter-item {{activeType === item.key ? 'active' : ''}}" data-key="{{item.key}}" bindtap="onFilterTap">{{item.label}}</view>
